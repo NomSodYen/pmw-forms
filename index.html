@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PMW ใบรายงานการใช้รถ</title>
-<link rel="stylesheet" href="app.css?v=3">
-<script src="config.js?v=3"></script>
-<script src="forms.js?v=3"></script>
+<link rel="stylesheet" href="app.css?v=4">
+<script src="config.js?v=4"></script>
+<script src="forms.js?v=4"></script>
 </head>
 <body>
 <header style="padding-bottom:12px">
@@ -22,7 +22,7 @@
   <section id="tab-car">
     <div class="grid2">
       <label>เลขทะเบียนรถ<input id="car-plate" placeholder="เช่น 1กข 1234"></label>
-      <label>วันที่<input id="car-date" type="date"></label>
+      <label>วันที่ (ว/ด/ป พ.ศ.)<input id="car-date" type="text" inputmode="numeric" placeholder="วว/ดด/ปปปป" maxlength="10" autocomplete="off"></label>
     </div>
     <div id="car-rows"></div>
     <button class="ghost" id="car-add">+ เพิ่มสถานที่ (สูงสุด 4)</button>
@@ -85,7 +85,8 @@ function carLeft() {
 }
 function newCar() { if (carBox.children.length < 4) addItem(carBox, '#tpl-car', carLeft); }
 $('#car-add').onclick = newCar; newCar();
-$('#car-date').value = PMW.todayISO();
+$('#car-date').value = PMW.thInput(PMW.todayISO());
+PMW.dateMask($('#car-date'));
 
 $('#car-send').onclick = async () => {
   const name = me.value.trim(); if (!name) return msg('กรุณากรอกชื่อผู้กรอกด้านบน', 1);
@@ -97,7 +98,9 @@ $('#car-send').onclick = async () => {
     if (!['advance','oil','toll','food','other'].every(n => moneyOk(r[n]))) return msg(`สถานที่ "${r.place}" จำนวนเงินต้องเป็นตัวเลข`, 1);
     rows.push(r);
   }
-  const rec = {plate: $('#car-plate').value.trim(), date: $('#car-date').value, rows, staff: $('#car-staff').value.trim(),
+  const iso = PMW.parseTh($('#car-date').value);
+  if (!iso) return msg('วันที่ไม่ถูกต้อง ใส่แบบ วว/ดด/ปปปป เช่น 10/12/2569', 1);
+  const rec = {plate: $('#car-plate').value.trim(), date: iso, rows, staff: $('#car-staff').value.trim(),
     timeOut: $('#car-out').value, timeBack: $('#car-back').value,
     driver: $('#car-driver').value.trim(), requester: $('#car-req').value.trim() || name, name};
   if (!rec.plate || !rec.date) return msg('กรอกเลขทะเบียนและวันที่', 1);
@@ -107,7 +110,7 @@ $('#car-send').onclick = async () => {
     await PMW.api({action: 'submit', kind: 'car', key: PMW_CONFIG.SUBMIT_KEY, record: rec});
     carBox.innerHTML = ''; newCar();
     ['#car-plate','#car-staff','#car-out','#car-back','#car-driver','#car-req'].forEach(s => $(s).value = '');
-    $('#car-date').value = PMW.todayISO();
+    $('#car-date').value = PMW.thInput(PMW.todayISO());
     msg('ส่งใบรายงานใช้รถแล้ว ขอบคุณครับ');
   } catch (e) { msg('ส่งไม่สำเร็จ: ' + e.message + ' ลองใหม่อีกครั้ง', 1); }
   btn.disabled = false;

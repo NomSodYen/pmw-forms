@@ -12,6 +12,27 @@ const PMW = (() => {
   const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
   const parts = iso => { const [y, m, d] = String(iso || '').split('-').map(Number); return y ? {d, m, y, be: y + 543} : null; };
   const dateShort = iso => { const p = parts(iso); return p ? `${String(p.d).padStart(2,'0')}/${String(p.m).padStart(2,'0')}/${String(p.be).slice(-2)}` : ''; };
+  // วว/ดด/ปปปป (พ.ศ.) <-> ISO yyyy-mm-dd
+  const thInput = iso => { const p = parts(iso); return p ? `${String(p.d).padStart(2,'0')}/${String(p.m).padStart(2,'0')}/${p.be}` : ''; };
+  function parseTh(s) {
+    const m = String(s || '').trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/);
+    if (!m) return '';
+    let d = +m[1], mo = +m[2], y = +m[3];
+    if (m[3].length === 2) y += 2500;          // 69 -> 2569
+    if (y >= 2400) y -= 543;                   // พ.ศ. -> ค.ศ.
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+    return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  }
+  // the slash appears by itself after the day and the month (typing "/" yourself also works)
+  function dateMask(el) {
+    el.addEventListener('input', e => {
+      if (e.inputType && e.inputType.startsWith('delete')) return;
+      let v = el.value.replace(/[.\-]/g, '/').replace(/[^\d\/]/g, '').replace(/\/{2,}/g, '/');
+      if (/^\d{2}$/.test(v) || /^\d{1,2}\/\d{2}$/.test(v)) v += '/';
+      el.value = v.slice(0, 10);
+    });
+  }
   const monthKey = iso => String(iso || '').slice(0, 7);
   const monthLabel = key => { const p = parts(key + '-01'); return p ? `${MONTHS[p.m - 1]} ${p.be}` : ''; };
 
@@ -150,5 +171,5 @@ const PMW = (() => {
     return html;
   }
 
-  return {esc, num, has, money, todayISO, dateShort, monthKey, monthLabel, bahtText, api, renderCash, renderCar, carLeft, MONTHS};
+  return {thInput, parseTh, dateMask, esc, num, has, money, todayISO, dateShort, monthKey, monthLabel, bahtText, api, renderCash, renderCar, carLeft, MONTHS};
 })();
