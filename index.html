@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PMW แบบฟอร์มพนักงาน</title>
+<link rel="stylesheet" href="app.css">
+<script src="config.js"></script>
+<script src="forms.js"></script>
+</head>
+<body>
+<header>
+  <div class="co">หจก. ประพันธ์ เมทั่ล เวิร์ค</div>
+  <h1>แบบฟอร์มพนักงาน</h1>
+  <nav class="tabs">
+    <button data-tab="cash" class="on">ใบเบิกเงินสด</button>
+    <button data-tab="car">ใบรายงานใช้รถ</button>
+  </nav>
+</header>
+
+<main>
+  <label class="name">ชื่อผู้กรอก
+    <input id="me" autocomplete="name" placeholder="ชื่อ-นามสกุล">
+  </label>
+
+  <!-- ใบเบิกเงินสด -->
+  <section id="tab-cash">
+    <p class="hint">กรอกค่าใช้จ่ายทีละรายการ เพิ่มได้หลายรายการแล้วกดส่งครั้งเดียว</p>
+    <div id="cash-items"></div>
+    <button class="ghost" id="cash-add">+ เพิ่มรายการ</button>
+    <div class="total">รวม <b id="cash-total">0.00</b> บาท</div>
+    <button class="send" id="cash-send">ส่งใบเบิกเงินสด</button>
+  </section>
+
+  <!-- ใบรายงานการใช้รถ -->
+  <section id="tab-car" hidden>
+    <div class="grid2">
+      <label>เลขทะเบียนรถ<input id="car-plate" placeholder="เช่น 1กข 1234"></label>
+      <label>วันที่<input id="car-date" type="date"></label>
+    </div>
+    <div id="car-rows"></div>
+    <button class="ghost" id="car-add">+ เพิ่มสถานที่ (สูงสุด 4)</button>
+    <div class="grid3">
+      <label>จำนวนพนักงานที่ไป (คน)<input id="car-staff" type="number" inputmode="numeric" min="1"></label>
+      <label>เวลาออกเดินทาง<input id="car-out" type="time"></label>
+      <label>เวลาเดินทางกลับ<input id="car-back" type="time"></label>
+    </div>
+    <div class="grid2">
+      <label>ผู้ขับขี่<input id="car-driver"></label>
+      <label>ผู้เบิก<input id="car-req"></label>
+    </div>
+    <button class="send" id="car-send">ส่งใบรายงานใช้รถ</button>
+  </section>
+
+  <div id="msg" role="status"></div>
+</main>
+
+<template id="tpl-cash">
+  <fieldset class="item">
+    <legend>รายการ <span class="no"></span> <button class="x" title="ลบรายการนี้">✕</button></legend>
+    <div class="grid2">
+      <label>วันที่<input name="date" type="date"></label>
+      <label>รายการ<input name="item" placeholder="เช่น ไปส่งของ บ.สุบากิ"></label>
+    </div>
+    <div class="grid4">
+      <label>ค่าน้ำมัน<input name="oil" inputmode="decimal"></label>
+      <label>ค่าทางด่วน<input name="toll" inputmode="decimal"></label>
+      <label>ค่ากิน<input name="food" inputmode="decimal"></label>
+      <label>อื่นๆ<input name="other" inputmode="decimal"></label>
+    </div>
+  </fieldset>
+</template>
+
+<template id="tpl-car">
+  <fieldset class="item">
+    <legend>สถานที่ <span class="no"></span> <button class="x" title="ลบ">✕</button></legend>
+    <div class="grid2">
+      <label>สถานที่ไป<input name="place"></label>
+      <label>เงินที่เบิกไป<input name="advance" inputmode="decimal"></label>
+    </div>
+    <div class="grid4">
+      <label>ค่าน้ำมัน<input name="oil" inputmode="decimal"></label>
+      <label>ค่าทางด่วน<input name="toll" inputmode="decimal"></label>
+      <label>ค่าข้าว/ค่าน้ำ<input name="food" inputmode="decimal"></label>
+      <label>อื่นๆ<input name="other" inputmode="decimal"></label>
+    </div>
+    <div class="left">เงินคงเหลือ <b>-</b></div>
+  </fieldset>
+</template>
+
+<script>
+const $ = s => document.querySelector(s);
+const me = $('#me');
+me.value = localStorage.getItem('pmw_me') || '';
+me.addEventListener('change', () => localStorage.setItem('pmw_me', me.value.trim()));
+
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('#tab-cash').hidden = b.dataset.tab !== 'cash';
+  $('#tab-car').hidden = b.dataset.tab !== 'car';
+  msg('');
+});
+
+function msg(t, bad) { const m = $('#msg'); m.textContent = t; m.className = bad ? 'bad' : (t ? 'good' : ''); }
+function renumber(box) { box.querySelectorAll('.item').forEach((f, i) => f.querySelector('.no').textContent = i + 1); }
+function addItem(box, tpl, onChange) {
+  const f = $(tpl).content.firstElementChild.cloneNode(true);
+  f.querySelector('.x').onclick = e => { e.preventDefault(); if (box.children.length > 1) { f.remove(); renumber(box); onChange(); } };
+  f.addEventListener('input', onChange);
+  box.appendChild(f); renumber(box); return f;
+}
+const val = (f, n) => f.querySelector(`[name=${n}]`).value.trim();
+const moneyOk = v => v === '' || /^\d+(\.\d{1,2})?$/.test(v.replace(/,/g, ''));
+const clean = v => v.replace(/,/g, '');
+
+/* ---- cash ---- */
+const cashBox = $('#cash-items');
+function cashTotal() {
+  let s = 0; cashBox.querySelectorAll('.item').forEach(f => ['oil','toll','food','other'].forEach(n => s += PMW.num(val(f, n))));
+  $('#cash-total').textContent = PMW.money(s || 0);
+}
+function newCash() { const f = addItem(cashBox, '#tpl-cash', cashTotal); f.querySelector('[name=date]').value = PMW.todayISO(); }
+$('#cash-add').onclick = newCash; newCash();
+
+$('#cash-send').onclick = async () => {
+  const name = me.value.trim(); if (!name) return msg('กรุณากรอกชื่อผู้กรอกด้านบน', 1);
+  const recs = [];
+  for (const f of cashBox.querySelectorAll('.item')) {
+    const r = {date: val(f, 'date'), item: val(f, 'item'), oil: clean(val(f, 'oil')), toll: clean(val(f, 'toll')), food: clean(val(f, 'food')), other: clean(val(f, 'other')), name};
+    const amounts = [r.oil, r.toll, r.food, r.other];
+    if (!r.item && amounts.every(a => !a)) continue;
+    if (!r.date || !r.item) return msg('ทุกรายการต้องมีวันที่และชื่อรายการ', 1);
+    if (!amounts.every(moneyOk) || amounts.every(a => !a)) return msg(`รายการ "${r.item}" ใส่จำนวนเงินเป็นตัวเลขอย่างน้อยหนึ่งช่อง`, 1);
+    recs.push(r);
+  }
+  if (!recs.length) return msg('ยังไม่มีรายการ', 1);
+  const btn = $('#cash-send'); btn.disabled = true; msg('กำลังส่ง...');
+  try {
+    for (const r of recs) await PMW.api({action: 'submit', kind: 'cash', key: PMW_CONFIG.SUBMIT_KEY, record: r});
+    cashBox.innerHTML = ''; newCash(); cashTotal();
+    msg(`ส่งแล้ว ${recs.length} รายการ ขอบคุณครับ`);
+  } catch (e) { msg('ส่งไม่สำเร็จ: ' + e.message + ' ลองใหม่อีกครั้ง', 1); }
+  btn.disabled = false;
+};
+
+/* ---- car ---- */
+const carBox = $('#car-rows');
+function carLeft() {
+  carBox.querySelectorAll('.item').forEach(f => {
+    const r = {advance: val(f, 'advance'), oil: val(f, 'oil'), toll: val(f, 'toll'), food: val(f, 'food'), other: val(f, 'other')};
+    f.querySelector('.left b').textContent = r.advance ? PMW.money(PMW.carLeft(r)) + ' บาท' : '-';
+  });
+}
+function newCar() { if (carBox.children.length < 4) addItem(carBox, '#tpl-car', carLeft); }
+$('#car-add').onclick = newCar; newCar();
+$('#car-date').value = PMW.todayISO();
+
+$('#car-send').onclick = async () => {
+  const name = me.value.trim(); if (!name) return msg('กรุณากรอกชื่อผู้กรอกด้านบน', 1);
+  const rows = [];
+  for (const f of carBox.querySelectorAll('.item')) {
+    const r = {place: val(f, 'place')}; ['advance','oil','toll','food','other'].forEach(n => r[n] = clean(val(f, n)));
+    if (!r.place && !r.advance && !r.oil && !r.toll && !r.food && !r.other) continue;
+    if (!r.place) return msg('กรอกชื่อสถานที่ไปให้ครบ', 1);
+    if (!['advance','oil','toll','food','other'].every(n => moneyOk(r[n]))) return msg(`สถานที่ "${r.place}" จำนวนเงินต้องเป็นตัวเลข`, 1);
+    rows.push(r);
+  }
+  const rec = {plate: $('#car-plate').value.trim(), date: $('#car-date').value, rows, staff: $('#car-staff').value.trim(),
+    timeOut: $('#car-out').value, timeBack: $('#car-back').value,
+    driver: $('#car-driver').value.trim(), requester: $('#car-req').value.trim() || name, name};
+  if (!rec.plate || !rec.date) return msg('กรอกเลขทะเบียนและวันที่', 1);
+  if (!rows.length) return msg('กรอกสถานที่ไปอย่างน้อยหนึ่งแห่ง', 1);
+  const btn = $('#car-send'); btn.disabled = true; msg('กำลังส่ง...');
+  try {
+    await PMW.api({action: 'submit', kind: 'car', key: PMW_CONFIG.SUBMIT_KEY, record: rec});
+    carBox.innerHTML = ''; newCar();
+    ['#car-plate','#car-staff','#car-out','#car-back','#car-driver','#car-req'].forEach(s => $(s).value = '');
+    $('#car-date').value = PMW.todayISO();
+    msg('ส่งใบรายงานใช้รถแล้ว ขอบคุณครับ');
+  } catch (e) { msg('ส่งไม่สำเร็จ: ' + e.message + ' ลองใหม่อีกครั้ง', 1); }
+  btn.disabled = false;
+};
+</script>
+</body>
+</html>

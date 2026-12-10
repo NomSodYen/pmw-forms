@@ -1,0 +1,41 @@
+/* ---------- print sheets (shared) ---------- */
+.sheet {
+  position: relative; width: 595pt; height: 841pt; background: #fff; color: #000;
+  overflow: hidden; box-sizing: border-box; page-break-after: always; break-after: page;
+}
+.sheet:last-child { page-break-after: auto; break-after: auto; }
+.sheet .abs { position: absolute; white-space: nowrap; line-height: 1.15; }
+.sheet .center { left: 0; right: 0; text-align: center; }
+.sheet .fld {
+  display: inline-block; border-bottom: 1px dotted #000; text-align: center;
+  line-height: 1.05; vertical-align: baseline; overflow: hidden; white-space: nowrap;
+}
+.sheet table { border-collapse: collapse; table-layout: fixed; position: absolute; }
+.sheet td, .sheet th { border: 0.75pt solid #000; padding: 0 3pt; overflow: hidden; white-space: nowrap; }
+.sheet th { font-weight: normal; text-align: center; }
+.sheet td.num { text-align: right; }
+.sheet td.c { text-align: center; }
+.sheet td.nob { border: none; }
+
+/* ใบเบิกเงินสด : TH Sarabun New */
+.cash { font-family: "TH Sarabun New", "THSarabunNew", "Sarabun", sans-serif; font-size: 13pt; }
+.cash th { font-size: 12pt; }
+/* ใบรายงานการใช้รถ : Angsana New Bold */
+.car { font-family: "Angsana New", "AngsanaUPC", "Sarabun", serif; font-weight: bold; font-size: 13pt; }
+.car th { font-weight: bold; }
+.car td { font-weight: normal; }
+.car .ul { text-decoration: underline; }
+.car .ul .fld { border-bottom: 1px solid #000; }
+.car .fld { font-weight: normal; }
+.car td.staff { font-weight: bold; }
+
+@media screen {
+  .sheet { margin: 12px auto; box-shadow: 0 1px 6px rgba(0,0,0,.25); }
+}
+@media print {
+  @page { size: A4; margin: 0; }
+  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  .screen { display: none !important; }
+  #print { display: block !important; }
+  .sheet { margin: 0; box-shadow: none; }
+}

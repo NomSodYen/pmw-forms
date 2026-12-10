@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PMW ออฟฟิศ พิมพ์แบบฟอร์ม</title>
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="forms.css">
+<script src="config.js"></script>
+<script src="forms.js"></script>
+</head>
+<body>
+<div class="screen">
+<header><div class="co">หจก. ประพันธ์ เมทั่ล เวิร์ค</div><h1>ออฟฟิศ: รวมและพิมพ์แบบฟอร์ม</h1></header>
+<main style="max-width:1100px">
+  <div class="bar">
+    <label>รหัสออฟฟิศ<input id="key" type="password" autocomplete="current-password"></label>
+    <label>เดือน<select id="month"></select></label>
+    <button id="load">โหลดข้อมูล</button>
+  </div>
+  <div id="msg"></div>
+
+  <div class="card">
+    <h2>ใบเบิกเงินสด <span id="cash-count"></span></h2>
+    <table class="list"><thead><tr><th>วันที่</th><th>รายการ</th><th>น้ำมัน</th><th>ทางด่วน</th><th>ค่ากิน</th><th>อื่นๆ</th><th>ผู้ขอเบิก</th><th></th></tr></thead><tbody id="cash-list"></tbody></table>
+    <p><button class="btn print" id="cash-print">พิมพ์ใบเบิกเงินสดเดือนนี้</button>
+       <button class="btn" id="cash-blank">พิมพ์ใบเปล่า</button></p>
+  </div>
+
+  <div class="card">
+    <h2>ใบรายงานการใช้รถ <span id="car-count"></span></h2>
+    <table class="list"><thead><tr><th><input type="checkbox" id="car-all" style="width:auto;display:inline" checked></th><th>วันที่</th><th>ทะเบียน</th><th>สถานที่</th><th>ผู้ขับขี่</th><th>ผู้เบิก</th><th></th></tr></thead><tbody id="car-list"></tbody></table>
+    <p><button class="btn print" id="car-print">พิมพ์ใบที่เลือก (3 ใบต่อหน้า)</button>
+       <button class="btn" id="car-blank">พิมพ์ใบเปล่า</button></p>
+  </div>
+
+  <div class="card"><h2>ตัวอย่างก่อนพิมพ์</h2><div id="preview"></div></div>
+</main>
+</div>
+<div id="print"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let DB = {cash: [], car: []};
+const keyBox = $('#key');
+keyBox.value = localStorage.getItem('pmw_office_key') || '';
+
+function msg(t, bad) { const m = $('#msg'); m.textContent = t; m.className = bad ? 'bad' : (t ? 'good' : ''); m.style.marginBottom = t ? '12px' : '0'; }
+const thisMonth = () => PMW.monthKey(PMW.todayISO());
+
+function fillMonths() {
+  const keep = $('#month').value || thisMonth();
+  const set = new Set([thisMonth()]);
+  DB.cash.forEach(r => set.add(PMW.monthKey(r.date))); DB.car.forEach(r => set.add(PMW.monthKey(r.date)));
+  $('#month').innerHTML = [...set].filter(Boolean).sort().reverse().map(m => `<option value="${m}">${PMW.monthLabel(m)}</option>`).join('');
+  $('#month').value = set.has(keep) ? keep : thisMonth();
+}
+const cashOf = m => DB.cash.filter(r => PMW.monthKey(r.date) === m);
+const carOf = m => DB.car.filter(r => PMW.monthKey(r.date) === m).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+function draw() {
+  const m = $('#month').value, e = PMW.esc, cash = cashOf(m), car = carOf(m);
+  $('#cash-count').textContent = `(${cash.length} รายการ)`;
+  $('#car-count').textContent = `(${car.length} ใบ)`;
+  $('#cash-list').innerHTML = cash.sort((a, b) => String(a.date).localeCompare(String(b.date))).map(r => `<tr><td>${e(PMW.dateShort(r.date))}</td><td>${e(r.item)}</td>
+    <td class="n">${PMW.money(r.oil)}</td><td class="n">${PMW.money(r.toll)}</td><td class="n">${PMW.money(r.food)}</td><td class="n">${PMW.money(r.other)}</td>
+    <td>${e(r.name)}</td><td><button class="del" data-kind="cash" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="8">ยังไม่มีรายการ</td></tr>';
+  $('#car-list').innerHTML = car.map(r => `<tr><td><input type="checkbox" class="pick" value="${e(r.id)}" style="width:auto;display:inline" checked></td>
+    <td>${e(PMW.dateShort(r.date))}</td><td>${e(r.plate)}</td><td>${e((r.rows || []).map(x => x.place).join(', '))}</td><td>${e(r.driver)}</td><td>${e(r.requester)}</td>
+    <td><button class="del" data-kind="car" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="7">ยังไม่มีรายการ</td></tr>';
+  $('#preview').innerHTML = PMW.renderCash(PMW.monthLabel(m), cash);
+}
+
+async function load() {
+  const key = keyBox.value.trim();
+  if (!key && PMW_CONFIG.API_URL) return msg('ใส่รหัสออฟฟิศก่อน', 1);
+  msg('กำลังโหลด...');
+  try {
+    DB = await PMW.api({action: 'list', key});
+    localStorage.setItem('pmw_office_key', key);
+    fillMonths(); draw(); msg('');
+  } catch (err) { msg('โหลดไม่สำเร็จ: ' + err.message, 1); }
+}
+
+function printHTML(html) {
+  $('#print').innerHTML = html;
+  $('#preview').innerHTML = html;
+  setTimeout(() => window.print(), 50);
+}
+
+$('#load').onclick = load;
+$('#month').onchange = draw;
+$('#cash-print').onclick = () => { const m = $('#month').value; printHTML(PMW.renderCash(PMW.monthLabel(m), cashOf(m))); };
+$('#cash-blank').onclick = () => printHTML(PMW.renderCash('', []));
+$('#car-blank').onclick = () => printHTML(PMW.renderCar([]));
+$('#car-print').onclick = () => {
+  const ids = [...document.querySelectorAll('.pick:checked')].map(c => c.value);
+  const reps = carOf($('#month').value).filter(r => ids.includes(r.id));
+  if (!reps.length) return msg('ยังไม่ได้เลือกใบรายงาน', 1);
+  printHTML(PMW.renderCar(reps));
+};
+$('#car-all').onchange = e => document.querySelectorAll('.pick').forEach(c => c.checked = e.target.checked);
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('.del'); if (!b) return;
+  if (!confirm('ลบรายการนี้ถาวร?')) return;
+  try {
+    await PMW.api({action: 'delete', kind: b.dataset.kind, id: b.dataset.id, key: keyBox.value.trim()});
+    DB[b.dataset.kind] = DB[b.dataset.kind].filter(r => r.id !== b.dataset.id); draw();
+  } catch (err) { msg('ลบไม่สำเร็จ: ' + err.message, 1); }
+});
+
+fillMonths(); draw();
+if (keyBox.value || !PMW_CONFIG.API_URL) load();
+</script>
+</body>
+</html>

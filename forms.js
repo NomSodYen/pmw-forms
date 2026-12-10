@@ -1,0 +1,154 @@
+/* PMW forms: shared helpers, backend client, and print renderers. */
+const PMW = (() => {
+  const COMPANY = 'ห้างหุ้นส่วนจำกัด  ประพันธ์ เมทั่ล เวิร์ค';
+  const COMPANY_CAR = 'ห้างหุ้นส่วนจำกัด ประพันธ์ เมทั่ล เวิร์ค';
+  const MONTHS = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const num = v => { const n = parseFloat(String(v ?? '').replace(/,/g, '')); return isFinite(n) ? n : 0; };
+  const has = v => String(v ?? '').trim() !== '';
+  const money = v => has(v) ? num(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '';
+  const moneyIf = n => n ? money(n) : '';
+  const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const parts = iso => { const [y, m, d] = String(iso || '').split('-').map(Number); return y ? {d, m, y, be: y + 543} : null; };
+  const dateShort = iso => { const p = parts(iso); return p ? `${String(p.d).padStart(2,'0')}/${String(p.m).padStart(2,'0')}/${String(p.be).slice(-2)}` : ''; };
+  const monthKey = iso => String(iso || '').slice(0, 7);
+  const monthLabel = key => { const p = parts(key + '-01'); return p ? `${MONTHS[p.m - 1]} ${p.be}` : ''; };
+
+  function bahtText(amount) {
+    const D = ['ศูนย์','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'], P = ['','สิบ','ร้อย','พัน','หมื่น','แสน'];
+    const read = s => {
+      s = s.replace(/^0+/, ''); if (!s) return '';
+      if (s.length > 6) return read(s.slice(0, -6)) + 'ล้าน' + read(s.slice(-6));
+      let out = '';
+      for (let i = 0; i < s.length; i++) {
+        const v = +s[i], pos = s.length - i - 1; if (!v) continue;
+        if (pos === 1 && v === 1) out += 'สิบ';
+        else if (pos === 1 && v === 2) out += 'ยี่สิบ';
+        else if (pos === 0 && v === 1 && s.length > 1) out += 'เอ็ด';
+        else out += D[v] + P[pos];
+      }
+      return out;
+    };
+    const [b, st] = (Math.round(num(amount) * 100) / 100).toFixed(2).split('.');
+    const bt = read(b), stt = read(st);
+    if (!bt && !stt) return 'ศูนย์บาทถ้วน';
+    return (bt ? bt + 'บาท' : '') + (stt ? stt + 'สตางค์' : 'ถ้วน');
+  }
+
+  /* ---------- backend: Apps Script web app, or a local mock when no URL is set ---------- */
+  const cfg = window.PMW_CONFIG || {};
+  const mockLoad = () => JSON.parse(localStorage.getItem('pmw_mock') || '{"cash":[],"car":[]}');
+  const mockSave = db => localStorage.setItem('pmw_mock', JSON.stringify(db));
+  if (!cfg.API_URL) document.addEventListener('DOMContentLoaded', () => {
+    const b = document.createElement('div');
+    b.className = 'screen';
+    b.style.cssText = 'background:#ffe08a;color:#5a4300;padding:8px 12px;text-align:center;font-size:14px';
+    b.textContent = 'โหมดทดสอบ: ยังไม่ได้เชื่อม Google Sheet ข้อมูลที่กรอกเก็บไว้ในเครื่องนี้เท่านั้น';
+    document.body.prepend(b);
+  });
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  async function api(body) {
+    if (!cfg.API_URL) {                       // local test mode
+      const db = mockLoad();
+      if (body.action === 'submit') {
+        const rec = {...body.record, id: uid(), created: new Date().toISOString()};
+        db[body.kind].push(rec); mockSave(db); return {ok: true, id: rec.id};
+      }
+      if (body.action === 'list') return {ok: true, ...db};
+      if (body.action === 'delete') { db[body.kind] = db[body.kind].filter(r => r.id !== body.id); mockSave(db); return {ok: true}; }
+      return {ok: false, error: 'unknown action'};
+    }
+    const res = await fetch(cfg.API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'server error');
+    return data;
+  }
+
+  /* ---------- ใบเบิกเงินสด (one A4 per 22 rows) ---------- */
+  const CASH_W = [43, 103, 43, 44, 43, 53, 53, 54, 63], CASH_X = 44.5, CASH_ROWS = 22;
+  const colgroup = w => '<colgroup>' + w.map(x => `<col style="width:${x}pt">`).join('') + '</colgroup>';
+
+  function cashSheet(month, rows, isLast, grand) {
+    const tot = [0, 0, 0, 0, 0];
+    let body = '';
+    for (let i = 0; i < CASH_ROWS; i++) {
+      const r = rows[i];
+      if (r) {
+        const v = [num(r.oil), num(r.toll), num(r.food), num(r.other)], s = v.reduce((a, b) => a + b, 0);
+        v.forEach((x, k) => tot[k] += x); tot[4] += s;
+        body += `<tr style="height:20.3pt"><td class="c">${esc(dateShort(r.date))}</td><td>${esc(r.item)}</td>` +
+          v.map(x => `<td class="num">${moneyIf(x)}</td>`).join('') +
+          `<td class="num">${moneyIf(s)}</td><td></td><td class="c">${esc(r.name)}</td></tr>`;
+      } else body += '<tr style="height:20.3pt">' + '<td></td>'.repeat(9) + '</tr>';
+    }
+    const totRow = `<tr style="height:20.3pt"><td class="nob"></td><td class="nob" style="text-align:right;padding-right:1pt">รวมจำนวนเงิน</td>` +
+      tot.map(x => `<td class="num">${moneyIf(x)}</td>`).join('') + '<td></td><td></td></tr>';
+    const sumText = isLast && grand ? `${money(grand)} บาท (${bahtText(grand)})` : '';
+    return `<div class="sheet cash">
+      <div class="abs center" style="top:49pt;font-size:20pt;font-weight:bold">${COMPANY}</div>
+      <div class="abs" style="top:82pt;left:${CASH_X}pt;width:499pt;border-top:1.5pt solid #000"></div>
+      <div class="abs center" style="top:87pt;font-size:16.5pt;font-weight:bold">ใบเบิกเงินสด</div>
+      <div class="abs" style="top:113pt;left:${CASH_X + 1}pt">ประจำเดือน <span class="fld" style="width:115pt">${esc(month)}</span></div>
+      <table style="top:155pt;left:${CASH_X}pt;width:499pt">${colgroup(CASH_W)}
+        <tr style="height:20.5pt"><th>วัน/เดือน/ปี</th><th>รายการ</th><th>ค่าน้ำมัน</th><th>ค่าทางด่วน</th><th>ค่ากิน</th><th>อื่นๆ</th><th>ยอดรวม</th><th>คงเหลือ</th><th>ผู้ขอเบิก</th></tr>
+        ${body}${totRow}</table>
+      <div class="abs" style="top:661pt;left:128.5pt">สรุปยอดค่าใช้จ่าย <span class="fld" style="width:240pt">${esc(sumText)}</span></div>
+      <div class="abs" style="top:702pt;right:${595 - 544.5}pt">ผู้อนุมัติ<span class="fld" style="width:140pt"></span></div>
+    </div>`;
+  }
+
+  function renderCash(month, rows) {
+    rows = [...rows].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.created).localeCompare(String(b.created)));
+    const grand = rows.reduce((a, r) => a + num(r.oil) + num(r.toll) + num(r.food) + num(r.other), 0);
+    const pages = Math.max(1, Math.ceil(rows.length / CASH_ROWS));
+    let html = '';
+    for (let p = 0; p < pages; p++) html += cashSheet(month, rows.slice(p * CASH_ROWS, (p + 1) * CASH_ROWS), p === pages - 1, grand);
+    return html;
+  }
+
+  /* ---------- ใบรายงานการใช้รถ (3 per A4) ---------- */
+  const CAR_W = [33, 110, 58, 60, 58, 58, 76, 61], CAR_X = 40.5, CAR_STEP = 249, CAR_TOP = 14;
+  const carLeft = r => num(r.advance) - num(r.oil) - num(r.toll) - num(r.food) - num(r.other);
+
+  function carBlock(rep, top) {
+    const t = y => top + y;
+    let rows = '';
+    for (let i = 0; i < 4; i++) {
+      const r = (rep && rep.rows || [])[i];
+      if (r && (has(r.place) || has(r.advance) || has(r.oil) || has(r.toll) || has(r.food) || has(r.other))) {
+        rows += `<tr style="height:18pt"><td class="c">${i + 1}</td><td>${esc(r.place)}</td><td class="num">${money(r.advance)}</td>` +
+          `<td class="num">${money(r.oil)}</td><td class="num">${money(r.toll)}</td><td class="num">${money(r.food)}</td><td class="num">${money(r.other)}</td>` +
+          `<td class="num">${has(r.advance) ? money(carLeft(r)) : ''}</td></tr>`;
+      } else rows += '<tr style="height:18pt">' + '<td></td>'.repeat(8) + '</tr>';
+    }
+    const p = rep ? parts(rep.date) : null;
+    const f = (v, w) => `<span class="fld" style="width:${w}pt">${esc(v || '')}</span>`;
+    return `
+      <div class="abs center" style="top:${t(20)}pt;font-size:14.8pt"><span class="ul">${COMPANY_CAR}</span></div>
+      <div class="abs center ul" style="top:${t(47)}pt">ใบรายงานการใช้รถยนต์ออกไซด์งานข้างนอก เลขทะเบียน${f(rep && rep.plate, 100)} วันที่${f(p && p.d, 42)}เดือน${f(p && MONTHS[p.m - 1], 62)}ปี${f(p && p.be, 50)}</div>
+      <table style="top:${t(74)}pt;left:${CAR_X}pt;width:514pt">${colgroup(CAR_W)}
+        <tr style="height:19pt"><th>ลำดับที่</th><th>สถานที่ไป</th><th>เงินที่เบิกไป</th><th>ค่าน้ำมัน</th><th>ค่าทางด่วน</th><th>ค่าข้าว/ค่าน้ำ</th><th>อื่นๆ</th><th>เงินคงเหลือ</th></tr>
+        ${rows}
+        <tr style="height:28pt"><td colspan="8" class="staff" style="vertical-align:bottom;padding:0 2pt 2pt;position:relative">
+          จำนวนพนักงานที่ไป${f(rep && rep.staff, 70)}คน
+          <span style="position:absolute;left:263pt;bottom:2pt">เวลาออกเดินทาง${f(rep && rep.timeOut, 70)}เวลาเดินทางกลับ${f(rep && rep.timeBack, 80)}</span>
+        </td></tr></table>
+      <div class="abs" style="top:${t(222)}pt;left:${CAR_X + 2}pt">ลงชื่อ${f(rep && rep.driver, 150)}ผู้ขับขี่</div>
+      <div class="abs" style="top:${t(222)}pt;left:${CAR_X + 321}pt">ลงชื่อ${f(rep && rep.requester, 150)}ผู้เบิก</div>`;
+  }
+
+  function renderCar(reports) {
+    const list = reports.length ? reports : [null];
+    let html = '';
+    for (let i = 0; i < list.length; i += 3) {
+      html += '<div class="sheet car">';
+      for (let k = 0; k < 3; k++) html += carBlock(list[i + k] || null, CAR_TOP + k * CAR_STEP);
+      html += '</div>';
+    }
+    return html;
+  }
+
+  return {esc, num, has, money, todayISO, dateShort, monthKey, monthLabel, bahtText, api, renderCash, renderCar, carLeft, MONTHS};
+})();
