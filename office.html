@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>PMW ออฟฟิศ พิมพ์แบบฟอร์ม</title>
-<link rel="stylesheet" href="app.css?v=4">
-<link rel="stylesheet" href="forms.css?v=4">
-<script src="config.js?v=4"></script>
-<script src="forms.js?v=4"></script>
+<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="forms.css?v=5">
+<script src="config.js?v=5"></script>
+<script src="forms.js?v=5"></script>
 </head>
 <body>
 <div class="screen">
@@ -47,7 +47,11 @@
   <div class="card">
     <h2>ใบรายงานการใช้รถ <span id="car-count"></span></h2>
     <table class="list"><thead><tr><th><input type="checkbox" id="car-all" style="width:auto;display:inline" checked></th><th>วันที่</th><th>ทะเบียน</th><th>สถานที่</th><th>ผู้ขับขี่</th><th>ผู้เบิก</th><th></th></tr></thead><tbody id="car-list"></tbody></table>
-    <p><button class="btn print" id="car-print">พิมพ์ใบที่เลือก (3 ใบต่อหน้า)</button>
+    <p><label style="display:inline-block;margin:0 8px 0 0;vertical-align:middle">จำนวนใบต่อหน้า
+         <select id="car-per" style="display:inline-block;width:auto;margin-left:4px">
+           <option value="1">1 ใบต่อหน้า</option><option value="2">2 ใบต่อหน้า</option><option value="3">3 ใบต่อหน้า</option>
+         </select></label>
+       <button class="btn print" id="car-print">พิมพ์ใบที่เลือก</button>
        <button class="btn" id="car-blank">พิมพ์ใบเปล่า</button></p>
   </div>
 
@@ -109,12 +113,15 @@ $('#load').onclick = load;
 $('#month').onchange = draw;
 $('#cash-print').onclick = () => { const m = $('#month').value; printHTML(PMW.renderCash(PMW.monthLabel(m), cashOf(m))); };
 $('#cash-blank').onclick = () => printHTML(PMW.renderCash('', []));
-$('#car-blank').onclick = () => printHTML(PMW.renderCar([]));
+const per = () => $('#car-per').value;
+$('#car-per').value = localStorage.getItem('pmw_car_per') || '3';
+$('#car-per').onchange = () => localStorage.setItem('pmw_car_per', per());
+$('#car-blank').onclick = () => printHTML(PMW.renderCar([], per()));
 $('#car-print').onclick = () => {
   const ids = [...document.querySelectorAll('.pick:checked')].map(c => c.value);
   const reps = carOf($('#month').value).filter(r => ids.includes(r.id));
   if (!reps.length) return msg('ยังไม่ได้เลือกใบรายงาน', 1);
-  printHTML(PMW.renderCar(reps));
+  printHTML(PMW.renderCar(reps, per()));
 };
 $('#car-all').onchange = e => document.querySelectorAll('.pick').forEach(c => c.checked = e.target.checked);
 document.addEventListener('click', async ev => {

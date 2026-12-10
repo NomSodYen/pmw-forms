@@ -160,12 +160,15 @@ const PMW = (() => {
       <div class="abs" style="top:${t(222)}pt;left:${CAR_X + 321}pt">ลงชื่อ${f(rep && rep.requester, 150)}ผู้เบิก</div>`;
   }
 
-  function renderCar(reports) {
+  // perPage 3 = original layout; 2 = one per half page (cut in half); 1 = one at the top
+  function renderCar(reports, perPage = 3) {
+    perPage = [1, 2, 3].includes(+perPage) ? +perPage : 3;
+    const step = perPage === 2 ? 421 : CAR_STEP;
     const list = reports.length ? reports : [null];
     let html = '';
-    for (let i = 0; i < list.length; i += 3) {
+    for (let i = 0; i < list.length; i += perPage) {
       html += '<div class="sheet car">';
-      for (let k = 0; k < 3; k++) html += carBlock(list[i + k] || null, CAR_TOP + k * CAR_STEP);
+      for (let k = 0; k < perPage; k++) html += carBlock(list[i + k] || null, CAR_TOP + k * step);
       html += '</div>';
     }
     return html;
