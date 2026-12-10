@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>PMW ออฟฟิศ พิมพ์แบบฟอร์ม</title>
-<link rel="stylesheet" href="app.css?v=2">
-<link rel="stylesheet" href="forms.css?v=2">
-<script src="config.js?v=2"></script>
-<script src="forms.js?v=2"></script>
+<link rel="stylesheet" href="app.css?v=3">
+<link rel="stylesheet" href="forms.css?v=3">
+<script src="config.js?v=3"></script>
+<script src="forms.js?v=3"></script>
 </head>
 <body>
 <div class="screen">
@@ -20,6 +20,22 @@
     <button id="load">โหลดข้อมูล</button>
   </div>
   <div id="msg"></div>
+
+  <div class="card">
+    <h2>บันทึกใบเบิกเงินสด</h2>
+    <div class="grid4" style="grid-template-columns:150px 1fr 160px">
+      <label>วันที่<input id="n-date" type="date"></label>
+      <label>รายการ<input id="n-item" placeholder="เช่น ซื้อลวดเชื่อม"></label>
+      <label>ผู้ขอเบิก<input id="n-name"></label>
+    </div>
+    <div class="grid4">
+      <label>ค่าน้ำมัน<input id="n-oil" inputmode="decimal"></label>
+      <label>ค่าทางด่วน<input id="n-toll" inputmode="decimal"></label>
+      <label>ค่ากิน<input id="n-food" inputmode="decimal"></label>
+      <label>อื่นๆ<input id="n-other" inputmode="decimal"></label>
+    </div>
+    <p style="margin:4px 0 0"><button class="btn print" id="n-save">บันทึกรายการ</button> <span id="n-msg"></span></p>
+  </div>
 
   <div class="card">
     <h2>ใบเบิกเงินสด <span id="cash-count"></span></h2>
@@ -109,6 +125,29 @@ document.addEventListener('click', async ev => {
     DB[b.dataset.kind] = DB[b.dataset.kind].filter(r => r.id !== b.dataset.id); draw();
   } catch (err) { msg('ลบไม่สำเร็จ: ' + err.message, 1); }
 });
+
+$('#n-date').value = PMW.todayISO();
+$('#n-name').value = localStorage.getItem('pmw_cash_name') || '';
+$('#n-save').onclick = async () => {
+  const g = id => $('#' + id).value.trim(), money = v => v.replace(/,/g, '');
+  const nm = $('#n-msg'), say = (t, bad) => { nm.textContent = t; nm.style.color = bad ? '#8a1f1f' : '#17603a'; };
+  const r = {date: g('n-date'), item: g('n-item'), oil: money(g('n-oil')), toll: money(g('n-toll')), food: money(g('n-food')), other: money(g('n-other')), name: g('n-name')};
+  const amounts = [r.oil, r.toll, r.food, r.other];
+  if (!r.date || !r.item) return say('ใส่วันที่และรายการ', 1);
+  if (!amounts.every(a => a === '' || /^\d+(\.\d{1,2})?$/.test(a)) || amounts.every(a => !a)) return say('ใส่จำนวนเงินเป็นตัวเลขอย่างน้อยหนึ่งช่อง', 1);
+  if (!keyBox.value.trim() && PMW_CONFIG.API_URL) return say('ใส่รหัสออฟฟิศด้านบนก่อน', 1);
+  $('#n-save').disabled = true; say('กำลังบันทึก...');
+  try {
+    const res = await PMW.api({action: 'submit', kind: 'cash', key: keyBox.value.trim(), record: r});
+    localStorage.setItem('pmw_cash_name', r.name);
+    DB.cash.push({...r, id: res.id, created: new Date().toISOString()});
+    ['n-item', 'n-oil', 'n-toll', 'n-food', 'n-other'].forEach(id => $('#' + id).value = '');
+    $('#month').value = PMW.monthKey(r.date); fillMonths(); draw();
+    say('บันทึกแล้ว');
+    $('#n-item').focus();
+  } catch (err) { say('บันทึกไม่สำเร็จ: ' + err.message, 1); }
+  $('#n-save').disabled = false;
+};
 
 fillMonths(); draw();
 if (keyBox.value || !PMW_CONFIG.API_URL) load();
