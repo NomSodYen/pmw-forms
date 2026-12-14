@@ -9,6 +9,10 @@ const PMW = (() => {
   const has = v => String(v ?? '').trim() !== '';
   const money = v => has(v) ? num(v).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '';
   const moneyIf = n => n ? money(n) : '';
+  // ผู้ขอเบิก column is narrow: first name only (drop title and surname). "นาง"/"คุณ" need a space after them
+  // so names such as นางนวล or คุณากร are not cut.
+  const firstName = n => String(n ?? '').trim()
+    .replace(/^(นางสาว|น\.\s?ส\.|นาย)\s*/, '').replace(/^(นาง|คุณ)\s+/, '').split(/\s+/)[0];
   const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
   const parts = iso => { const [y, m, d] = String(iso || '').split('-').map(Number); return y ? {d, m, y, be: y + 543} : null; };
   const dateShort = iso => { const p = parts(iso); return p ? `${String(p.d).padStart(2,'0')}/${String(p.m).padStart(2,'0')}/${String(p.be).slice(-2)}` : ''; };
@@ -103,7 +107,7 @@ const PMW = (() => {
         v.forEach((x, k) => tot[k] += x); tot[4] += s; if (left !== null) tot[5] += left;
         body += `<tr style="height:20.3pt"><td class="c">${esc(dateShort(r.date))}</td><td>${esc(r.item)}</td>` +
           v.map(x => `<td class="num">${moneyIf(x)}</td>`).join('') +
-          `<td class="num">${moneyIf(s)}</td><td class="num">${left !== null ? money(left) : ''}</td><td class="c">${esc(r.name)}</td><td></td></tr>`;
+          `<td class="num">${moneyIf(s)}</td><td class="num">${left !== null ? money(left) : ''}</td><td class="c">${esc(firstName(r.name))}</td><td></td></tr>`;
       } else body += '<tr style="height:20.3pt">' + '<td></td>'.repeat(CASH_W.length) + '</tr>';
     }
     const totRow = `<tr style="height:20.3pt"><td class="nob"></td><td class="nob" style="text-align:right;padding-right:1pt">รวมจำนวนเงิน</td>` +
