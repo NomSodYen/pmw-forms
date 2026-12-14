@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>PMW ออฟฟิศ พิมพ์แบบฟอร์ม</title>
-<link rel="stylesheet" href="app.css?v=6">
-<link rel="stylesheet" href="forms.css?v=6">
-<script src="config.js?v=6"></script>
-<script src="forms.js?v=6"></script>
+<link rel="stylesheet" href="app.css?v=7">
+<link rel="stylesheet" href="forms.css?v=7">
+<script src="config.js?v=7"></script>
+<script src="forms.js?v=7"></script>
 </head>
 <body>
 <div class="screen">
@@ -76,16 +76,19 @@ function fillMonths() {
   $('#month').innerHTML = [...set].filter(Boolean).sort().reverse().map(m => `<option value="${m}">${PMW.monthLabel(m)}</option>`).join('');
   $('#month').value = set.has(keep) ? keep : thisMonth();
 }
-const cashOf = m => DB.cash.filter(r => PMW.monthKey(r.date) === m);
+// ใบเบิกเงินสด = rows typed here + one summed row per vehicle report of the month (always recomputed, never stored)
+const cashOf = m => DB.cash.filter(r => PMW.monthKey(r.date) === m)
+  .concat(DB.car.filter(r => PMW.monthKey(r.date) === m).map(PMW.carToCash).filter(Boolean));
 const carOf = m => DB.car.filter(r => PMW.monthKey(r.date) === m).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
 function draw() {
   const m = $('#month').value, e = PMW.esc, cash = cashOf(m), car = carOf(m);
-  $('#cash-count').textContent = `(${cash.length} รายการ)`;
+  const nCar = cash.filter(r => r.fromCar).length;
+  $('#cash-count').textContent = `(${cash.length} รายการ${nCar ? `, จากใบรายงานการใช้รถ ${nCar}` : ''})`;
   $('#car-count').textContent = `(${car.length} ใบ)`;
   $('#cash-list').innerHTML = cash.sort((a, b) => String(a.date).localeCompare(String(b.date))).map(r => `<tr><td>${e(PMW.dateShort(r.date))}</td><td>${e(r.item)}</td>
     <td class="n">${PMW.money(r.oil)}</td><td class="n">${PMW.money(r.toll)}</td><td class="n">${PMW.money(r.food)}</td><td class="n">${PMW.money(r.other)}</td>
-    <td>${e(r.name)}</td><td><button class="del" data-kind="cash" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="8">ยังไม่มีรายการ</td></tr>';
+    <td>${e(r.name)}</td><td>${r.fromCar ? '<span class="tag" title="ดึงจากใบรายงานการใช้รถอัตโนมัติ แก้หรือลบที่ใบรถ">ใบรถ</span>' : `<button class="del" data-kind="cash" data-id="${e(r.id)}">ลบ</button>`}</td></tr>`).join('') || '<tr><td colspan="8">ยังไม่มีรายการ</td></tr>';
   $('#car-list').innerHTML = car.map(r => `<tr><td><input type="checkbox" class="pick" value="${e(r.id)}" style="width:auto;display:inline" checked></td>
     <td>${e(PMW.dateShort(r.date))}</td><td>${e(r.plate)}</td><td>${e((r.rows || []).map(x => x.place).join(', '))}</td><td>${e(r.driver)}</td><td>${e(r.requester)}</td>
     <td><button class="del" data-kind="car" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="7">ยังไม่มีรายการ</td></tr>';

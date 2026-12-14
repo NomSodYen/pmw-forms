@@ -88,32 +88,34 @@ const PMW = (() => {
   }
 
   /* ---------- ใบเบิกเงินสด (one A4 per 22 rows) ---------- */
-  const CASH_W = [43, 103, 43, 44, 43, 53, 53, 54, 63], CASH_X = 44.5, CASH_ROWS = 22;
+  // last column นับจริง = blank, for the office to write the cash actually counted back
+  const CASH_W = [42, 100, 42, 43, 42, 44, 50, 50, 56, 47], CASH_TW = 516, CASH_X = (595 - 516) / 2, CASH_ROWS = 22;
   const colgroup = w => '<colgroup>' + w.map(x => `<col style="width:${x}pt">`).join('') + '</colgroup>';
 
   function cashSheet(month, rows, isLast, grand) {
-    const tot = [0, 0, 0, 0, 0];
+    const tot = [0, 0, 0, 0, 0, 0];   // oil toll food other total left
     let body = '';
     for (let i = 0; i < CASH_ROWS; i++) {
       const r = rows[i];
       if (r) {
         const v = [num(r.oil), num(r.toll), num(r.food), num(r.other)], s = v.reduce((a, b) => a + b, 0);
-        v.forEach((x, k) => tot[k] += x); tot[4] += s;
+        const left = has(r.left) ? num(r.left) : null;
+        v.forEach((x, k) => tot[k] += x); tot[4] += s; if (left !== null) tot[5] += left;
         body += `<tr style="height:20.3pt"><td class="c">${esc(dateShort(r.date))}</td><td>${esc(r.item)}</td>` +
           v.map(x => `<td class="num">${moneyIf(x)}</td>`).join('') +
-          `<td class="num">${moneyIf(s)}</td><td></td><td class="c">${esc(r.name)}</td></tr>`;
-      } else body += '<tr style="height:20.3pt">' + '<td></td>'.repeat(9) + '</tr>';
+          `<td class="num">${moneyIf(s)}</td><td class="num">${left !== null ? money(left) : ''}</td><td class="c">${esc(r.name)}</td><td></td></tr>`;
+      } else body += '<tr style="height:20.3pt">' + '<td></td>'.repeat(CASH_W.length) + '</tr>';
     }
     const totRow = `<tr style="height:20.3pt"><td class="nob"></td><td class="nob" style="text-align:right;padding-right:1pt">รวมจำนวนเงิน</td>` +
       tot.map(x => `<td class="num">${moneyIf(x)}</td>`).join('') + '<td></td><td></td></tr>';
     const sumText = isLast && grand ? `${money(grand)} บาท (${bahtText(grand)})` : '';
     return `<div class="sheet cash">
       <div class="abs center" style="top:49pt;font-size:20pt;font-weight:bold">${COMPANY}</div>
-      <div class="abs" style="top:82pt;left:${CASH_X}pt;width:499pt;border-top:1.5pt solid #000"></div>
+      <div class="abs" style="top:82pt;left:${CASH_X}pt;width:${CASH_TW}pt;border-top:1.5pt solid #000"></div>
       <div class="abs center" style="top:87pt;font-size:16.5pt;font-weight:bold">ใบเบิกเงินสด</div>
       <div class="abs" style="top:113pt;left:${CASH_X + 1}pt">ประจำเดือน <span class="fld" style="width:115pt">${esc(month)}</span></div>
-      <table style="top:155pt;left:${CASH_X}pt;width:499pt">${colgroup(CASH_W)}
-        <tr style="height:20.5pt"><th>วัน/เดือน/ปี</th><th>รายการ</th><th>ค่าน้ำมัน</th><th>ค่าทางด่วน</th><th>ค่ากิน</th><th>อื่นๆ</th><th>ยอดรวม</th><th>คงเหลือ</th><th>ผู้ขอเบิก</th></tr>
+      <table style="top:155pt;left:${CASH_X}pt;width:${CASH_TW}pt">${colgroup(CASH_W)}
+        <tr style="height:20.5pt"><th>วัน/เดือน/ปี</th><th>รายการ</th><th>ค่าน้ำมัน</th><th>ค่าทางด่วน</th><th>ค่ากิน</th><th>อื่นๆ</th><th>ยอดรวม</th><th>คงเหลือ</th><th>ผู้ขอเบิก</th><th>นับจริง</th></tr>
         ${body}${totRow}</table>
       <div class="abs" style="top:661pt;left:128.5pt">สรุปยอดค่าใช้จ่าย <span class="fld" style="width:240pt">${esc(sumText)}</span></div>
       <div class="abs" style="top:702pt;right:${595 - 544.5}pt">ผู้อนุมัติ<span class="fld" style="width:140pt"></span></div>
@@ -132,6 +134,19 @@ const PMW = (() => {
   /* ---------- ใบรายงานการใช้รถ (3 per A4) ---------- */
   const CAR_W = [33, 110, 58, 60, 58, 58, 76, 61], CAR_X = 40.5, CAR_STEP = 249, CAR_TOP = 14, CAR_END = 240; // CAR_END = bottom of the signature lines
   const carLeft = r => num(r.advance) - num(r.oil) - num(r.toll) - num(r.food) - num(r.other);
+
+  // one vehicle report -> one row of the ใบเบิกเงินสด (summed per column); null if it has no money at all
+  function carToCash(rep) {
+    const rows = (rep.rows || []).filter(r => r && (has(r.place) || has(r.advance) || has(r.oil) || has(r.toll) || has(r.food) || has(r.other)));
+    const sum = k => rows.reduce((a, r) => a + num(r[k]), 0);
+    const [adv, oil, toll, food, other] = ['advance', 'oil', 'toll', 'food', 'other'].map(sum);
+    if (!adv && !oil && !toll && !food && !other) return null;
+    const places = [...new Set(rows.map(r => String(r.place || '').trim()).filter(Boolean))];
+    return {id: 'car-' + rep.id, fromCar: true, date: rep.date, created: rep.created,
+      item: `ใช้รถ${rep.plate ? ' ' + rep.plate : ''}${places.length ? ' ไป ' + places.join(', ') : ''}`,
+      oil: oil || '', toll: toll || '', food: food || '', other: other || '', left: rows.some(r => has(r.advance)) ? adv - oil - toll - food - other : '',
+      name: rep.requester || rep.driver || ''};
+  }
 
   function carBlock(rep, top) {
     const t = y => top + y;
@@ -201,5 +216,5 @@ const PMW = (() => {
     return root;
   }
 
-  return {thInput, parseTh, dateMask, esc, num, has, money, todayISO, dateShort, monthKey, monthLabel, bahtText, api, renderCash, renderCar, carLeft, fitText, MONTHS};
+  return {thInput, parseTh, dateMask, esc, num, has, money, todayISO, dateShort, monthKey, monthLabel, bahtText, api, renderCash, renderCar, carLeft, carToCash, fitText, MONTHS};
 })();

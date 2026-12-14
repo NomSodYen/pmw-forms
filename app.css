@@ -45,3 +45,4 @@ section > .grid2, section > .grid3 { background: #fff; padding: 10px 12px 2px; b
 #preview { background: #cfd6dd; padding: 8px 0; border-radius: 10px; overflow-x: auto; }
 fieldset, label, input, select { min-width: 0; }
 html, body { overflow-x: hidden; }
+.tag { display: inline-block; font-size: 12px; padding: 1px 6px; border-radius: 8px; background: #e6eefc; color: #2a4a8a; white-space: nowrap; }
