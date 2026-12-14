@@ -28,6 +28,9 @@
 .car .ul .fld { border-bottom: 1px solid #000; }
 .car .fld { font-weight: normal; }
 .car td.staff { font-weight: bold; }
+/* dashed cut line between vehicle reports */
+.car .cut { position: absolute; left: 14pt; right: 14pt; height: 0; border-top: 0.75pt dashed #444; }
+.car .cut span { position: absolute; left: 6pt; top: -7.5pt; font: 11pt "Segoe UI Symbol", sans-serif; line-height: 1; background: #fff; padding: 0 2pt; color: #444; }
 
 @media screen {
   .sheet { margin: 12px auto; box-shadow: 0 1px 6px rgba(0,0,0,.25); }

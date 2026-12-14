@@ -130,7 +130,7 @@ const PMW = (() => {
   }
 
   /* ---------- ใบรายงานการใช้รถ (3 per A4) ---------- */
-  const CAR_W = [33, 110, 58, 60, 58, 58, 76, 61], CAR_X = 40.5, CAR_STEP = 249, CAR_TOP = 14;
+  const CAR_W = [33, 110, 58, 60, 58, 58, 76, 61], CAR_X = 40.5, CAR_STEP = 249, CAR_TOP = 14, CAR_END = 240; // CAR_END = bottom of the signature lines
   const carLeft = r => num(r.advance) - num(r.oil) - num(r.toll) - num(r.food) - num(r.other);
 
   function carBlock(rep, top) {
@@ -169,10 +169,37 @@ const PMW = (() => {
     for (let i = 0; i < list.length; i += perPage) {
       html += '<div class="sheet car">';
       for (let k = 0; k < perPage; k++) html += carBlock(list[i + k] || null, CAR_TOP + k * step);
+      // dashed cut lines: 3 per page = midway between forms, 2 = middle of the A4, 1 = under the form
+      const cuts = perPage === 3 ? [1, 2].map(k => CAR_TOP + (k - 1) * step + (CAR_END + step + 20) / 2)
+                 : perPage === 2 ? [841 / 2] : [CAR_TOP + CAR_END + 30];
+      cuts.forEach(y => html += `<div class="cut" style="top:${y}pt"><span>&#9986;</span></div>`);
       html += '</div>';
     }
     return html;
   }
 
-  return {thInput, parseTh, dateMask, esc, num, has, money, todayISO, dateShort, monthKey, monthLabel, bahtText, api, renderCash, renderCar, carLeft, MONTHS};
+  // Long text: shrink the font until it fits its cell/field; a table cell that is still too
+  // long at 75% wraps onto 2 lines (smaller font) inside the same row height.
+  // Must run on a VISIBLE copy of the sheets (it measures the layout).
+  function fitText(root) {
+    const over = el => el.scrollWidth > el.clientWidth + 0.5;
+    root.querySelectorAll('.sheet td, .sheet .fld').forEach(el => {
+      if (el.tagName === 'TD' && el.children.length) return;  // cells holding fields (staff row): fit the fields instead
+      if (!el.textContent.trim() || !over(el)) return;
+      const base = parseFloat(getComputedStyle(el).fontSize);
+      let size = base;
+      while (over(el) && size > base * 0.75) { size -= base * 0.025; el.style.fontSize = size + 'px'; }
+      if (!over(el) || el.tagName !== 'TD') return;
+      const h = el.clientHeight;                       // keep the printed row height
+      el.style.fontSize = '';
+      el.innerHTML = `<div style="white-space:normal;line-height:.92;overflow-wrap:anywhere">${el.innerHTML}</div>`;
+      const box = el.firstChild;
+      size = base * 0.8;
+      do { box.style.fontSize = size + 'px'; size -= base * 0.025; }
+      while ((box.offsetHeight > h || box.scrollWidth > box.clientWidth + 0.5) && size > base * 0.45);
+    });
+    return root;
+  }
+
+  return {thInput, parseTh, dateMask, esc, num, has, money, todayISO, dateShort, monthKey, monthLabel, bahtText, api, renderCash, renderCar, carLeft, fitText, MONTHS};
 })();

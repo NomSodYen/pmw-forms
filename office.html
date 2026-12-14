@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>PMW ออฟฟิศ พิมพ์แบบฟอร์ม</title>
-<link rel="stylesheet" href="app.css?v=5">
-<link rel="stylesheet" href="forms.css?v=5">
-<script src="config.js?v=5"></script>
-<script src="forms.js?v=5"></script>
+<link rel="stylesheet" href="app.css?v=6">
+<link rel="stylesheet" href="forms.css?v=6">
+<script src="config.js?v=6"></script>
+<script src="forms.js?v=6"></script>
 </head>
 <body>
 <div class="screen">
@@ -90,6 +90,7 @@ function draw() {
     <td>${e(PMW.dateShort(r.date))}</td><td>${e(r.plate)}</td><td>${e((r.rows || []).map(x => x.place).join(', '))}</td><td>${e(r.driver)}</td><td>${e(r.requester)}</td>
     <td><button class="del" data-kind="car" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="7">ยังไม่มีรายการ</td></tr>';
   $('#preview').innerHTML = PMW.renderCash(PMW.monthLabel(m), cash);
+  PMW.fitText($('#preview'));
 }
 
 async function load() {
@@ -104,8 +105,9 @@ async function load() {
 }
 
 function printHTML(html) {
-  $('#print').innerHTML = html;
   $('#preview').innerHTML = html;
+  PMW.fitText($('#preview'));                       // shrink long text to fit (needs a visible copy)
+  $('#print').innerHTML = $('#preview').innerHTML;
   setTimeout(() => window.print(), 50);
 }
 
