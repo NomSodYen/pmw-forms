@@ -107,8 +107,8 @@ const PMW = (() => {
       } else body += '<tr style="height:20.3pt">' + '<td></td>'.repeat(CASH_W.length) + '</tr>';
     }
     const totRow = `<tr style="height:20.3pt"><td class="nob"></td><td class="nob" style="text-align:right;padding-right:1pt">รวมจำนวนเงิน</td>` +
-      tot.map(x => `<td class="num">${moneyIf(x)}</td>`).join('') + '<td></td><td></td></tr>';
-    const sumText = isLast && grand ? `${money(grand)} บาท (${bahtText(grand)})` : '';
+      '<td></td>'.repeat(8) + '</tr>';   // totals left blank: the owner sums them by hand
+    const sumText = '';                 // สรุปยอดค่าใช้จ่าย: written by hand
     return `<div class="sheet cash">
       <div class="abs center" style="top:49pt;font-size:20pt;font-weight:bold">${COMPANY}</div>
       <div class="abs" style="top:82pt;left:${CASH_X}pt;width:${CASH_TW}pt;border-top:1.5pt solid #000"></div>
@@ -143,7 +143,7 @@ const PMW = (() => {
     if (!adv && !oil && !toll && !food && !other) return null;
     const places = [...new Set(rows.map(r => String(r.place || '').trim()).filter(Boolean))];
     return {id: 'car-' + rep.id, fromCar: true, date: rep.date, created: rep.created,
-      item: `ใช้รถ${rep.plate ? ' ' + rep.plate : ''}${places.length ? ' ไป ' + places.join(', ') : ''}`,
+      item: places.join(', '),          // places only (owner: no plate)
       oil: oil || '', toll: toll || '', food: food || '', other: other || '', left: rows.some(r => has(r.advance)) ? adv - oil - toll - food - other : '',
       name: rep.requester || rep.driver || ''};
   }
