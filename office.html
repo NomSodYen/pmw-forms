@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>PMW ออฟฟิศ พิมพ์แบบฟอร์ม</title>
-<link rel="stylesheet" href="app.css?v=10">
-<link rel="stylesheet" href="forms.css?v=10">
-<script src="config.js?v=10"></script>
-<script src="forms.js?v=10"></script>
+<link rel="stylesheet" href="app.css?v=11">
+<link rel="stylesheet" href="forms.css?v=11">
+<script src="config.js?v=11"></script>
+<script src="forms.js?v=11"></script>
 <style>
 .st { display:inline-block; font-size:12px; padding:2px 7px; border-radius:9px; white-space:nowrap; }
 .st.no { background:#fde3c4; color:#8a4a00; font-weight:bold; }
@@ -58,7 +58,8 @@ tr.done td { color:#8795a3; }
     <div id="cash-stat" class="pstat" style="display:none"></div>
     <table class="list"><thead><tr><th>วันที่</th><th>รายการ</th><th>น้ำมัน</th><th>ทางด่วน</th><th>ค่ากิน</th><th>อื่นๆ</th><th>ผู้ขอเบิก</th><th>สถานะ</th><th></th></tr></thead><tbody id="cash-list"></tbody></table>
     <p><button class="btn print" id="cash-print">พิมพ์ใบเบิกเงินสดเดือนนี้</button>
-       <button class="btn" id="cash-blank">พิมพ์ใบเปล่า</button></p>
+       <button class="btn" id="cash-blank">พิมพ์ใบเปล่า</button>
+       <button class="btn" id="cash-mark" title="ใช้กับใบที่ปริ้นไปแล้วก่อนมีระบบนี้">ติ๊กว่าเดือนนี้ปริ้นแล้ว (ไม่ปริ้นใหม่)</button></p>
   </div>
 
   <div class="card">
@@ -71,7 +72,8 @@ tr.done td { color:#8795a3; }
          </select></label>
        <button class="btn print" id="car-print">พิมพ์ใบที่เลือก</button>
        <button class="btn" id="car-todo">เลือกเฉพาะที่ยังไม่ปริ้น</button>
-       <button class="btn" id="car-blank">พิมพ์ใบเปล่า</button></p>
+       <button class="btn" id="car-blank">พิมพ์ใบเปล่า</button>
+       <button class="btn" id="car-mark" title="ใช้กับใบที่ปริ้นไปแล้วก่อนมีระบบนี้">ติ๊กว่าใบที่เลือกปริ้นแล้ว (ไม่ปริ้นใหม่)</button></p>
   </div>
 
   <div class="card"><h2>ตัวอย่างก่อนพิมพ์</h2><div id="preview"></div></div>
@@ -202,6 +204,22 @@ $('#car-print').onclick = () => {
   printHTML(PMW.renderCar(reps, per()), {
     q: `เมื่อกี้ปริ้นใบรายงานการใช้รถ ${reps.length} ใบ ออกมาแล้วใช่ไหม?` + (again ? ` (ในนี้มี ${again} ใบที่เคยปริ้นไปแล้ว)` : ''),
     marks: [{kind: 'car', field: 'printed', ids: reps.map(r => r.id)}]});
+};
+// mark without printing (for sheets printed before this feature existed)
+async function markNow(marks, what) {
+  if (!marks.some(k => k.ids.length)) return msg('ไม่มีรายการให้ติ๊ก', 1);
+  if (!confirm(`ติ๊กว่า${what} ปริ้นแล้ว โดยไม่ปริ้นใหม่?`)) return;
+  try { await setMarks(marks, new Date().toISOString()); draw(); msg('บันทึกแล้วว่าปริ้นแล้ว'); }
+  catch (err) { msg('บันทึกไม่สำเร็จ: ' + err.message, 1); }
+}
+$('#cash-mark').onclick = () => {
+  const m = $('#month').value, rows = cashOf(m).filter(r => !when(r.printed));
+  markNow([{kind: 'cash', field: 'printed', ids: rows.filter(r => !r.fromCar).map(r => r.id)},
+           {kind: 'car', field: 'cashPrinted', ids: rows.filter(r => r.fromCar).map(r => r.carId)}], `ใบเบิกเงินสด ${PMW.monthLabel(m)} (${rows.length} รายการ)`);
+};
+$('#car-mark').onclick = () => {
+  const ids = [...document.querySelectorAll('.pick:checked')].map(c => c.value);
+  markNow([{kind: 'car', field: 'printed', ids}], `ใบรายงานการใช้รถที่เลือก ${ids.length} ใบ`);
 };
 $('#car-todo').onclick = () => {
   const todo = new Set(carOf($('#month').value).filter(r => !when(r.printed)).map(r => r.id));
