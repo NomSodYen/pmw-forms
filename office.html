@@ -5,10 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>PMW ออฟฟิศ พิมพ์แบบฟอร์ม</title>
-<link rel="stylesheet" href="app.css?v=9">
-<link rel="stylesheet" href="forms.css?v=9">
-<script src="config.js?v=9"></script>
-<script src="forms.js?v=9"></script>
+<link rel="stylesheet" href="app.css?v=10">
+<link rel="stylesheet" href="forms.css?v=10">
+<script src="config.js?v=10"></script>
+<script src="forms.js?v=10"></script>
+<style>
+.st { display:inline-block; font-size:12px; padding:2px 7px; border-radius:9px; white-space:nowrap; }
+.st.no { background:#fde3c4; color:#8a4a00; font-weight:bold; }
+.st.yes { background:#dff3e6; color:#17603a; }
+tr.done td { color:#8795a3; }
+.unmark { border:0; background:none; color:#2d6aa5; cursor:pointer; font:inherit; font-size:12px; text-decoration:underline; padding:0 0 0 4px; }
+.pstat { margin:0 0 8px; padding:8px 10px; border-radius:8px; font-size:15px; }
+.pstat.no { background:#fff1dc; color:#7a4200; }
+.pstat.yes { background:#dff3e6; color:#17603a; }
+.pstat.mix { background:#fff6bf; color:#5a4a00; }
+#ask { display:none; position:fixed; left:0; right:0; bottom:0; z-index:50; background:#1f3b57; color:#fff; padding:14px 16px; box-shadow:0 -4px 14px rgba(0,0,0,.25); font-size:17px; text-align:center; }
+#ask button { margin:8px 6px 0; border:0; border-radius:8px; padding:10px 16px; font:inherit; cursor:pointer; }
+#ask .yes { background:#1f8a4c; color:#fff; font-weight:bold; }
+#ask .no { background:#e1e7ed; color:#1d2733; }
+@media print { #ask { display:none !important; } }
+</style>
 </head>
 <body>
 <div class="screen">
@@ -39,19 +55,22 @@
 
   <div class="card">
     <h2>ใบเบิกเงินสด <span id="cash-count"></span></h2>
-    <table class="list"><thead><tr><th>วันที่</th><th>รายการ</th><th>น้ำมัน</th><th>ทางด่วน</th><th>ค่ากิน</th><th>อื่นๆ</th><th>ผู้ขอเบิก</th><th></th></tr></thead><tbody id="cash-list"></tbody></table>
+    <div id="cash-stat" class="pstat" style="display:none"></div>
+    <table class="list"><thead><tr><th>วันที่</th><th>รายการ</th><th>น้ำมัน</th><th>ทางด่วน</th><th>ค่ากิน</th><th>อื่นๆ</th><th>ผู้ขอเบิก</th><th>สถานะ</th><th></th></tr></thead><tbody id="cash-list"></tbody></table>
     <p><button class="btn print" id="cash-print">พิมพ์ใบเบิกเงินสดเดือนนี้</button>
        <button class="btn" id="cash-blank">พิมพ์ใบเปล่า</button></p>
   </div>
 
   <div class="card">
     <h2>ใบรายงานการใช้รถ <span id="car-count"></span></h2>
-    <table class="list"><thead><tr><th><input type="checkbox" id="car-all" style="width:auto;display:inline" checked></th><th>วันที่</th><th>ทะเบียน</th><th>สถานที่</th><th>ผู้ขับขี่</th><th>ผู้เบิก</th><th></th></tr></thead><tbody id="car-list"></tbody></table>
+    <div id="car-stat" class="pstat" style="display:none"></div>
+    <table class="list"><thead><tr><th><input type="checkbox" id="car-all" style="width:auto;display:inline" title="เลือกทั้งหมด"></th><th>วันที่</th><th>ทะเบียน</th><th>สถานที่</th><th>ผู้ขับขี่</th><th>ผู้เบิก</th><th>สถานะ</th><th></th></tr></thead><tbody id="car-list"></tbody></table>
     <p><label style="display:inline-block;margin:0 8px 0 0;vertical-align:middle">จำนวนใบต่อหน้า
          <select id="car-per" style="display:inline-block;width:auto;margin-left:4px">
            <option value="1">1 ใบต่อหน้า</option><option value="2">2 ใบต่อหน้า</option><option value="3">3 ใบต่อหน้า</option>
          </select></label>
        <button class="btn print" id="car-print">พิมพ์ใบที่เลือก</button>
+       <button class="btn" id="car-todo">เลือกเฉพาะที่ยังไม่ปริ้น</button>
        <button class="btn" id="car-blank">พิมพ์ใบเปล่า</button></p>
   </div>
 
@@ -59,6 +78,7 @@
 </main>
 </div>
 <div id="print"></div>
+<div id="ask"><div id="ask-q"></div><button class="yes" id="ask-yes">ใช่ ปริ้นออกมาแล้ว</button><button class="no" id="ask-no">ไม่ได้ปริ้น / กดยกเลิก</button></div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -78,20 +98,44 @@ function fillMonths() {
 }
 // ใบเบิกเงินสด = rows typed here + one summed row per vehicle report of the month (always recomputed, never stored)
 const cashOf = m => DB.cash.filter(r => PMW.monthKey(r.date) === m)
-  .concat(DB.car.filter(r => PMW.monthKey(r.date) === m).map(PMW.carToCash).filter(Boolean));
+  .concat(DB.car.filter(r => PMW.monthKey(r.date) === m).map(rep => {
+    const c = PMW.carToCash(rep); if (c) { c.carId = rep.id; c.printed = rep.cashPrinted; } return c;
+  }).filter(Boolean));
+// printed time stamps: ISO string ('' = not printed yet); the sheet may keep a leading apostrophe
+const when = v => String(v || '').replace(/^'/, '');
+function whenText(v) {
+  const d = new Date(when(v)); if (isNaN(d)) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${String(d.getFullYear() + 543).slice(2)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+const stBadge = (r, kind, field, id) => when(r[field === 'cashPrinted' ? 'printed' : field])
+  ? `<span class="st yes">✓ ปริ้นแล้ว ${whenText(r[field === 'cashPrinted' ? 'printed' : field])}</span><button class="unmark" data-kind="${kind}" data-field="${field}" data-id="${PMW.esc(id)}" title="เปลี่ยนกลับเป็นยังไม่ปริ้น">ยกเลิก</button>`
+  : '<span class="st no">ยังไม่ปริ้น</span>';
+const latest = rows => rows.map(r => when(r.printed)).filter(Boolean).sort().pop();
+function statLine(el, html, cls) { el.style.display = html ? '' : 'none'; el.className = 'pstat ' + (cls || ''); el.innerHTML = html || ''; }
 const carOf = m => DB.car.filter(r => PMW.monthKey(r.date) === m).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
 function draw() {
   const m = $('#month').value, e = PMW.esc, cash = cashOf(m), car = carOf(m);
   const nCar = cash.filter(r => r.fromCar).length;
   $('#cash-count').textContent = `(${cash.length} รายการ${nCar ? `, จากใบรายงานการใช้รถ ${nCar}` : ''})`;
+  const carTodo = car.filter(r => !when(r.printed)).length;
   $('#car-count').textContent = `(${car.length} ใบ)`;
-  $('#cash-list').innerHTML = cash.sort((a, b) => String(a.date).localeCompare(String(b.date))).map(r => `<tr><td>${e(PMW.dateShort(r.date))}</td><td>${e(r.item)}</td>
+  const cashTodo = cash.filter(r => !when(r.printed)).length;
+  if (!cash.length) statLine($('#cash-stat'), '');
+  else if (!cashTodo) statLine($('#cash-stat'), `✓ ปริ้นใบเบิกเงินสดเดือนนี้ครบแล้ว (ล่าสุด ${whenText(latest(cash))}) ไม่ต้องปริ้นซ้ำ`, 'yes');
+  else if (cashTodo === cash.length) statLine($('#cash-stat'), `ยังไม่ได้ปริ้นใบเบิกเงินสดเดือนนี้ (${cash.length} รายการ)`, 'no');
+  else statLine($('#cash-stat'), `ปริ้นเดือนนี้ไปแล้วเมื่อ ${whenText(latest(cash))} แต่หลังจากนั้นมีรายการใหม่ <b>${cashTodo} รายการ</b> ที่ยังไม่อยู่ในกระดาษ (แถวที่เขียนว่า "ยังไม่ปริ้น") จะปริ้นใหม่ทั้งแผ่น หรือเขียนเพิ่มลงใบเดิมด้วยมือก็ได้`, 'mix');
+  if (!car.length) statLine($('#car-stat'), '');
+  else if (!carTodo) statLine($('#car-stat'), '✓ ปริ้นใบรายงานการใช้รถเดือนนี้ครบทุกใบแล้ว', 'yes');
+  else statLine($('#car-stat'), `ยังไม่ได้ปริ้น <b>${carTodo} ใบ</b> จาก ${car.length} ใบ (ติ๊กเลือกไว้ให้แล้ว กด "พิมพ์ใบที่เลือก" ได้เลย)`, 'no');
+  $('#cash-list').innerHTML = cash.sort((a, b) => String(a.date).localeCompare(String(b.date))).map(r => `<tr${when(r.printed) ? ' class="done"' : ''}><td>${e(PMW.dateShort(r.date))}</td><td>${e(r.item)}</td>
     <td class="n">${PMW.money(r.oil)}</td><td class="n">${PMW.money(r.toll)}</td><td class="n">${PMW.money(r.food)}</td><td class="n">${PMW.money(r.other)}</td>
-    <td>${e(r.name)}</td><td>${r.fromCar ? '<span class="tag" title="ดึงจากใบรายงานการใช้รถอัตโนมัติ แก้หรือลบที่ใบรถ">ใบรถ</span>' : `<button class="del" data-kind="cash" data-id="${e(r.id)}">ลบ</button>`}</td></tr>`).join('') || '<tr><td colspan="8">ยังไม่มีรายการ</td></tr>';
-  $('#car-list').innerHTML = car.map(r => `<tr><td><input type="checkbox" class="pick" value="${e(r.id)}" style="width:auto;display:inline" checked></td>
-    <td>${e(PMW.dateShort(r.date))}</td><td>${e(r.plate)}</td><td>${e((r.rows || []).map(x => x.place).join(', '))}</td><td>${e(r.driver)}</td><td>${e(r.requester)}</td>
-    <td><button class="del" data-kind="car" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="7">ยังไม่มีรายการ</td></tr>';
+    <td>${e(r.name)}</td><td>${r.fromCar ? stBadge(r, 'car', 'cashPrinted', r.carId) : stBadge(r, 'cash', 'printed', r.id)}</td><td>${r.fromCar ? '<span class="tag" title="ดึงจากใบรายงานการใช้รถอัตโนมัติ แก้หรือลบที่ใบรถ">ใบรถ</span>' : `<button class="del" data-kind="cash" data-id="${e(r.id)}">ลบ</button>`}</td></tr>`).join('') || '<tr><td colspan="9">ยังไม่มีรายการ</td></tr>';
+  $('#car-list').innerHTML = car.map(r => `<tr${when(r.printed) ? ' class="done"' : ''}><td><input type="checkbox" class="pick" value="${e(r.id)}" style="width:auto;display:inline"${when(r.printed) ? '' : ' checked'}></td>
+    <td>${e(PMW.dateShort(r.date))}</td><td>${e(r.plate)}</td><td>${e((r.rows || []).map(x => x.place).join(', '))}</td><td>${e(r.driver)}</td><td>${e(r.requester)}</td><td>${stBadge(r, 'car', 'printed', r.id)}</td>
+    <td><button class="del" data-kind="car" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="8">ยังไม่มีรายการ</td></tr>';
+  $('#car-all').checked = car.length > 0 && !carTodo ? false : car.length > 0 && carTodo === car.length;
   $('#preview').innerHTML = PMW.renderCash(PMW.monthLabel(m), cash);
   PMW.fitText($('#preview'));
 }
@@ -107,16 +151,44 @@ async function load() {
   } catch (err) { msg('โหลดไม่สำเร็จ: ' + err.message, 1); }
 }
 
-function printHTML(html) {
+// after the print dialog closes, ask whether it really printed (the browser cannot tell Print from Cancel)
+let pending = null;   // {q, marks: [{kind, field, ids}]}
+function printHTML(html, mark) {
   $('#preview').innerHTML = html;
   PMW.fitText($('#preview'));                       // shrink long text to fit (needs a visible copy)
   $('#print').innerHTML = $('#preview').innerHTML;
-  setTimeout(() => window.print(), 50);
+  hideAsk();
+  setTimeout(() => {
+    window.print();
+    if (mark) { pending = mark; $('#ask-q').textContent = mark.q; $('#ask').style.display = 'block'; }
+  }, 50);
 }
+function hideAsk() { pending = null; $('#ask').style.display = 'none'; }
+async function setMarks(marks, value) {
+  for (const k of marks) {
+    if (!k.ids.length) continue;
+    await PMW.api({action: 'mark', kind: k.kind, field: k.field, ids: k.ids, value, key: keyBox.value.trim()});
+    DB[k.kind].forEach(r => { if (k.ids.includes(r.id)) r[k.field] = value; });
+  }
+}
+$('#ask-no').onclick = () => { hideAsk(); draw(); };
+$('#ask-yes').onclick = async () => {
+  const p = pending; if (!p) return hideAsk();
+  $('#ask-yes').disabled = true; $('#ask-q').textContent = 'กำลังบันทึกว่าปริ้นแล้ว...';
+  try { await setMarks(p.marks, new Date().toISOString()); hideAsk(); draw(); msg('บันทึกแล้วว่าปริ้นแล้ว'); }
+  catch (err) { $('#ask-q').textContent = 'บันทึกไม่สำเร็จ: ' + err.message + ' ลองกดอีกครั้ง'; pending = p; }
+  $('#ask-yes').disabled = false;
+};
 
 $('#load').onclick = load;
 $('#month').onchange = draw;
-$('#cash-print').onclick = () => { const m = $('#month').value; printHTML(PMW.renderCash(PMW.monthLabel(m), cashOf(m))); };
+$('#cash-print').onclick = () => {
+  const m = $('#month').value, rows = cashOf(m);
+  printHTML(PMW.renderCash(PMW.monthLabel(m), rows), rows.length && {
+    q: `เมื่อกี้ปริ้นใบเบิกเงินสด ${PMW.monthLabel(m)} ออกมาแล้วใช่ไหม?`,
+    marks: [{kind: 'cash', field: 'printed', ids: rows.filter(r => !r.fromCar).map(r => r.id)},
+            {kind: 'car', field: 'cashPrinted', ids: rows.filter(r => r.fromCar).map(r => r.carId)}]});
+};
 $('#cash-blank').onclick = () => printHTML(PMW.renderCash('', []));
 const per = () => $('#car-per').value;
 $('#car-per').value = localStorage.getItem('pmw_car_per') || '3';
@@ -126,10 +198,24 @@ $('#car-print').onclick = () => {
   const ids = [...document.querySelectorAll('.pick:checked')].map(c => c.value);
   const reps = carOf($('#month').value).filter(r => ids.includes(r.id));
   if (!reps.length) return msg('ยังไม่ได้เลือกใบรายงาน', 1);
-  printHTML(PMW.renderCar(reps, per()));
+  const again = reps.filter(r => when(r.printed)).length;
+  printHTML(PMW.renderCar(reps, per()), {
+    q: `เมื่อกี้ปริ้นใบรายงานการใช้รถ ${reps.length} ใบ ออกมาแล้วใช่ไหม?` + (again ? ` (ในนี้มี ${again} ใบที่เคยปริ้นไปแล้ว)` : ''),
+    marks: [{kind: 'car', field: 'printed', ids: reps.map(r => r.id)}]});
+};
+$('#car-todo').onclick = () => {
+  const todo = new Set(carOf($('#month').value).filter(r => !when(r.printed)).map(r => r.id));
+  document.querySelectorAll('.pick').forEach(c => c.checked = todo.has(c.value));
 };
 $('#car-all').onchange = e => document.querySelectorAll('.pick').forEach(c => c.checked = e.target.checked);
 document.addEventListener('click', async ev => {
+  const u = ev.target.closest('.unmark');
+  if (u) {
+    if (!confirm('เปลี่ยนรายการนี้กลับเป็น "ยังไม่ปริ้น"?')) return;
+    try { await setMarks([{kind: u.dataset.kind, field: u.dataset.field, ids: [u.dataset.id]}], ''); draw(); }
+    catch (err) { msg('เปลี่ยนไม่สำเร็จ: ' + err.message, 1); }
+    return;
+  }
   const b = ev.target.closest('.del'); if (!b) return;
   if (!confirm('ลบรายการนี้ถาวร?')) return;
   try {

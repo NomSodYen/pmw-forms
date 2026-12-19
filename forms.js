@@ -82,6 +82,11 @@ const PMW = (() => {
         db[body.kind].push(rec); mockSave(db); return {ok: true, id: rec.id};
       }
       if (body.action === 'list') return {ok: true, ...db};
+      if (body.action === 'mark') {
+        let count = 0;
+        db[body.kind].forEach(r => { if ((body.ids || []).includes(r.id)) { r[body.field] = body.value; count++; } });
+        mockSave(db); return {ok: true, count};
+      }
       if (body.action === 'delete') { db[body.kind] = db[body.kind].filter(r => r.id !== body.id); mockSave(db); return {ok: true}; }
       return {ok: false, error: 'unknown action'};
     }
