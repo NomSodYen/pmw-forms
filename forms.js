@@ -87,6 +87,13 @@ const PMW = (() => {
         db[body.kind].forEach(r => { if ((body.ids || []).includes(r.id)) { r[body.field] = body.value; count++; } });
         mockSave(db); return {ok: true, count};
       }
+      if (body.action === 'update') {
+        const i = db[body.kind].findIndex(r => r.id === body.id);
+        if (i < 0) return {ok: false, error: 'ไม่พบรายการนี้'};
+        const o = db[body.kind][i];
+        db[body.kind][i] = {...body.record, id: o.id, created: o.created, printed: '', cashPrinted: ''};
+        mockSave(db); return {ok: true};
+      }
       if (body.action === 'delete') { db[body.kind] = db[body.kind].filter(r => r.id !== body.id); mockSave(db); return {ok: true}; }
       return {ok: false, error: 'unknown action'};
     }

@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>PMW ออฟฟิศ พิมพ์แบบฟอร์ม</title>
-<link rel="stylesheet" href="app.css?v=11">
-<link rel="stylesheet" href="forms.css?v=11">
-<script src="config.js?v=11"></script>
-<script src="forms.js?v=11"></script>
+<link rel="stylesheet" href="app.css?v=12">
+<link rel="stylesheet" href="forms.css?v=12">
+<script src="config.js?v=12"></script>
+<script src="forms.js?v=12"></script>
 <style>
 .st { display:inline-block; font-size:12px; padding:2px 7px; border-radius:9px; white-space:nowrap; }
 .st.no { background:#fde3c4; color:#8a4a00; font-weight:bold; }
@@ -24,6 +24,16 @@ tr.done td { color:#8795a3; }
 #ask .yes { background:#1f8a4c; color:#fff; font-weight:bold; }
 #ask .no { background:#e1e7ed; color:#1d2733; }
 @media print { #ask { display:none !important; } }
+.edit { border:0; background:none; color:#2d6aa5; cursor:pointer; font:inherit; margin-right:6px; }
+#ed { border:0; border-radius:12px; padding:0; width:min(760px, 96vw); max-height:92vh; box-shadow:0 10px 40px rgba(0,0,0,.35); }
+#ed::backdrop { background:rgba(20,30,40,.45); }
+#ed form { padding:14px 16px 12px; }
+#ed h2 { margin:0 0 10px; font-size:19px; color:#1f3b57; }
+#ed .item { margin-bottom:10px; }
+#ed .foot { display:flex; gap:8px; align-items:center; flex-wrap:wrap; position:sticky; bottom:0; background:#fff; padding-top:8px; }
+#ed .warn { background:#fff1dc; color:#7a4200; padding:8px 10px; border-radius:8px; font-size:14px; margin:0 0 10px; }
+#ed-msg { color:#8a1f1f; font-size:14px; }
+@media print { #ed { display:none !important; } }
 </style>
 </head>
 <body>
@@ -80,6 +90,28 @@ tr.done td { color:#8795a3; }
 </main>
 </div>
 <div id="print"></div>
+<dialog id="ed"><form method="dialog" id="ed-form">
+  <h2 id="ed-title"></h2>
+  <div id="ed-warn" class="warn" style="display:none"></div>
+  <div id="ed-body"></div>
+  <div class="foot"><button type="button" class="btn print" id="ed-save">บันทึกการแก้ไข</button><button type="button" class="btn" id="ed-cancel" style="background:#e1e7ed;color:#1d2733">ยกเลิก</button><span id="ed-msg"></span></div>
+</form></dialog>
+<template id="tpl-place">
+  <fieldset class="item">
+    <legend>สถานที่ <span class="no"></span> <button type="button" class="x" title="ลบสถานที่นี้">✕</button></legend>
+    <div class="grid2">
+      <label>สถานที่ไป<input name="place"></label>
+      <label>เงินที่เบิกไป<input name="advance" inputmode="decimal"></label>
+    </div>
+    <div class="grid4">
+      <label>ค่าน้ำมัน<input name="oil" inputmode="decimal"></label>
+      <label>ค่าทางด่วน<input name="toll" inputmode="decimal"></label>
+      <label>ค่าข้าว/ค่าน้ำ<input name="food" inputmode="decimal"></label>
+      <label>อื่นๆ<input name="other" inputmode="decimal"></label>
+    </div>
+    <div class="left">เงินคงเหลือ <b>-</b></div>
+  </fieldset>
+</template>
 <div id="ask"><div id="ask-q"></div><button class="yes" id="ask-yes">ใช่ ปริ้นออกมาแล้ว</button><button class="no" id="ask-no">ไม่ได้ปริ้น / กดยกเลิก</button></div>
 
 <script>
@@ -133,10 +165,10 @@ function draw() {
   else statLine($('#car-stat'), `ยังไม่ได้ปริ้น <b>${carTodo} ใบ</b> จาก ${car.length} ใบ (ติ๊กเลือกไว้ให้แล้ว กด "พิมพ์ใบที่เลือก" ได้เลย)`, 'no');
   $('#cash-list').innerHTML = cash.sort((a, b) => String(a.date).localeCompare(String(b.date))).map(r => `<tr${when(r.printed) ? ' class="done"' : ''}><td>${e(PMW.dateShort(r.date))}</td><td>${e(r.item)}</td>
     <td class="n">${PMW.money(r.oil)}</td><td class="n">${PMW.money(r.toll)}</td><td class="n">${PMW.money(r.food)}</td><td class="n">${PMW.money(r.other)}</td>
-    <td>${e(r.name)}</td><td>${r.fromCar ? stBadge(r, 'car', 'cashPrinted', r.carId) : stBadge(r, 'cash', 'printed', r.id)}</td><td>${r.fromCar ? '<span class="tag" title="ดึงจากใบรายงานการใช้รถอัตโนมัติ แก้หรือลบที่ใบรถ">ใบรถ</span>' : `<button class="del" data-kind="cash" data-id="${e(r.id)}">ลบ</button>`}</td></tr>`).join('') || '<tr><td colspan="9">ยังไม่มีรายการ</td></tr>';
+    <td>${e(r.name)}</td><td>${r.fromCar ? stBadge(r, 'car', 'cashPrinted', r.carId) : stBadge(r, 'cash', 'printed', r.id)}</td><td>${r.fromCar ? '<span class="tag" title="ดึงจากใบรายงานการใช้รถอัตโนมัติ แก้หรือลบที่ใบรถ">ใบรถ</span>' : `<button class="edit" data-kind="cash" data-id="${e(r.id)}">แก้</button><button class="del" data-kind="cash" data-id="${e(r.id)}">ลบ</button>`}</td></tr>`).join('') || '<tr><td colspan="9">ยังไม่มีรายการ</td></tr>';
   $('#car-list').innerHTML = car.map(r => `<tr${when(r.printed) ? ' class="done"' : ''}><td><input type="checkbox" class="pick" value="${e(r.id)}" style="width:auto;display:inline"${when(r.printed) ? '' : ' checked'}></td>
     <td>${e(PMW.dateShort(r.date))}</td><td>${e(r.plate)}</td><td>${e((r.rows || []).map(x => x.place).join(', '))}</td><td>${e(r.driver)}</td><td>${e(r.requester)}</td><td>${stBadge(r, 'car', 'printed', r.id)}</td>
-    <td><button class="del" data-kind="car" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="8">ยังไม่มีรายการ</td></tr>';
+    <td><button class="edit" data-kind="car" data-id="${e(r.id)}">แก้</button><button class="del" data-kind="car" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="8">ยังไม่มีรายการ</td></tr>';
   $('#car-all').checked = car.length > 0 && !carTodo ? false : car.length > 0 && carTodo === car.length;
   $('#preview').innerHTML = PMW.renderCash(PMW.monthLabel(m), cash);
   PMW.fitText($('#preview'));
@@ -226,7 +258,96 @@ $('#car-todo').onclick = () => {
   document.querySelectorAll('.pick').forEach(c => c.checked = todo.has(c.value));
 };
 $('#car-all').onchange = e => document.querySelectorAll('.pick').forEach(c => c.checked = e.target.checked);
+// ---------- edit one record (office fixes what an employee typed wrong) ----------
+const ED = {kind: '', id: ''};
+const edv = n => ($('#ed-body [name="' + n + '"]') || {}).value?.trim() ?? '';
+const moneyOk = v => v === '' || /^\d+(\.\d{1,2})?$/.test(v);
+const cleanMoney = v => v.replace(/,/g, '').trim();
+const field = (lbl, name, val, attrs = '') => `<label>${lbl}<input name="${name}" value="${PMW.esc(val)}" ${attrs}></label>`;
+const MONEY = 'inputmode="decimal"';
+function edPlaces() {
+  const box = $('#ed-places');
+  box.querySelectorAll('.item').forEach((f, i) => {
+    f.querySelector('.no').textContent = i + 1;
+    const g = n => cleanMoney(f.querySelector(`[name=${n}]`).value);
+    const r = {advance: g('advance'), oil: g('oil'), toll: g('toll'), food: g('food'), other: g('other')};
+    f.querySelector('.left b').textContent = r.advance ? PMW.money(PMW.carLeft(r)) + ' บาท' : '-';
+  });
+  $('#ed-add').style.display = box.children.length < 4 ? '' : 'none';
+}
+function edAddPlace(x = {}) {
+  const box = $('#ed-places'); if (box.children.length >= 4) return;
+  const f = $('#tpl-place').content.firstElementChild.cloneNode(true);
+  ['place', 'advance', 'oil', 'toll', 'food', 'other'].forEach(n => f.querySelector(`[name=${n}]`).value = x[n] || '');
+  f.querySelector('.x').onclick = () => { if (box.children.length > 1) { f.remove(); edPlaces(); } };
+  f.addEventListener('input', edPlaces);
+  box.appendChild(f); edPlaces();
+}
+function openEdit(kind, id) {
+  const r = DB[kind].find(x => x.id === id); if (!r) return msg('ไม่พบรายการนี้ ลองกดโหลดข้อมูลใหม่', 1);
+  ED.kind = kind; ED.id = id; $('#ed-msg').textContent = '';
+  const printed = kind === 'car' ? (when(r.printed) || when(r.cashPrinted)) : when(r.printed);
+  $('#ed-warn').style.display = printed ? '' : 'none';
+  $('#ed-warn').textContent = printed ? 'รายการนี้ปริ้นไปแล้ว พอแก้เสร็จจะกลับเป็น "ยังไม่ปริ้น" เพราะกระดาษที่ปริ้นไว้ยังเป็นตัวเลขเก่า ต้องปริ้นใหม่' +
+    (kind === 'car' ? ' (ทั้งใบรถ และใบเบิกเงินสดของเดือนนั้น)' : '') : '';
+  if (kind === 'cash') {
+    $('#ed-title').textContent = 'แก้ใบเบิกเงินสด';
+    $('#ed-body').innerHTML = `<div class="grid2">${field('วันที่ (ว/ด/ป พ.ศ.)', 'date', PMW.thInput(r.date), 'inputmode="numeric" maxlength="10" autocomplete="off"')}${field('ผู้ขอเบิก', 'name', r.name)}</div>
+      ${field('รายการ', 'item', r.item)}
+      <div class="grid4">${field('ค่าน้ำมัน', 'oil', r.oil, MONEY)}${field('ค่าทางด่วน', 'toll', r.toll, MONEY)}${field('ค่ากิน', 'food', r.food, MONEY)}${field('อื่นๆ', 'other', r.other, MONEY)}</div>`;
+  } else {
+    $('#ed-title').textContent = 'แก้ใบรายงานการใช้รถ' + (r.name ? ` (กรอกโดย ${r.name})` : '');
+    $('#ed-body').innerHTML = `<div class="grid2">${field('เลขทะเบียนรถ', 'plate', r.plate)}${field('วันที่ (ว/ด/ป พ.ศ.)', 'date', PMW.thInput(r.date), 'inputmode="numeric" maxlength="10" autocomplete="off"')}</div>
+      <div id="ed-places"></div><button type="button" class="ghost" id="ed-add">+ เพิ่มสถานที่ (สูงสุด 4)</button>
+      <div class="grid3">${field('จำนวนพนักงานที่ไป (คน)', 'staff', r.staff, 'inputmode="numeric"')}${field('เวลาออกเดินทาง', 'timeOut', String(r.timeOut || '').replace(/^'/, ''), 'type="time"')}${field('เวลาเดินทางกลับ', 'timeBack', String(r.timeBack || '').replace(/^'/, ''), 'type="time"')}</div>
+      <div class="grid2">${field('ผู้ขับขี่', 'driver', r.driver)}${field('ผู้เบิก', 'requester', r.requester)}</div>`;
+    (r.rows && r.rows.length ? r.rows : [{}]).forEach(x => edAddPlace(x));
+    $('#ed-add').onclick = () => edAddPlace();
+  }
+  PMW.dateMask($('#ed-body [name="date"]'));
+  $('#ed').showModal();
+}
+$('#ed-cancel').onclick = () => $('#ed').close();
+$('#ed-save').onclick = async () => {
+  const say = t => $('#ed-msg').textContent = t;
+  const iso = PMW.parseTh(edv('date'));
+  if (!iso) return say('วันที่ไม่ถูกต้อง ใส่แบบ วว/ดด/ปปปป เช่น 10/12/2569');
+  const old = DB[ED.kind].find(x => x.id === ED.id); if (!old) return say('ไม่พบรายการนี้แล้ว');
+  let rec;
+  if (ED.kind === 'cash') {
+    rec = {date: iso, item: edv('item'), oil: cleanMoney(edv('oil')), toll: cleanMoney(edv('toll')), food: cleanMoney(edv('food')), other: cleanMoney(edv('other')), name: edv('name')};
+    const a = [rec.oil, rec.toll, rec.food, rec.other];
+    if (!rec.item) return say('ใส่รายการ');
+    if (!a.every(moneyOk) || a.every(x => !x)) return say('จำนวนเงินต้องเป็นตัวเลข และต้องมีอย่างน้อยหนึ่งช่อง');
+  } else {
+    const rows = [];
+    for (const f of $('#ed-places').querySelectorAll('.item')) {
+      const g = n => f.querySelector(`[name=${n}]`).value.trim();
+      const x = {place: g('place')}; ['advance', 'oil', 'toll', 'food', 'other'].forEach(n => x[n] = cleanMoney(g(n)));
+      if (!x.place && !x.advance && !x.oil && !x.toll && !x.food && !x.other) continue;
+      if (!x.place) return say('กรอกชื่อสถานที่ไปให้ครบ');
+      if (!['advance', 'oil', 'toll', 'food', 'other'].every(n => moneyOk(x[n]))) return say(`สถานที่ "${x.place}" จำนวนเงินต้องเป็นตัวเลข`);
+      rows.push(x);
+    }
+    rec = {date: iso, plate: edv('plate'), rows, staff: edv('staff'), timeOut: edv('timeOut'), timeBack: edv('timeBack'),
+      driver: edv('driver'), requester: edv('requester'), name: old.name};
+    if (!rec.plate) return say('กรอกเลขทะเบียน');
+    if (!rows.length) return say('ต้องมีสถานที่อย่างน้อยหนึ่งแห่ง');
+  }
+  $('#ed-save').disabled = true; say('กำลังบันทึก...');
+  try {
+    await PMW.api({action: 'update', kind: ED.kind, id: ED.id, record: rec, key: keyBox.value.trim()});
+    Object.assign(old, rec, {printed: '', cashPrinted: ''});
+    $('#ed').close();
+    $('#month').value = PMW.monthKey(rec.date); fillMonths(); draw();
+    msg('แก้ไขแล้ว' + (ED.kind === 'car' ? ' (ใบเบิกเงินสดของเดือนนั้นคำนวณใหม่ให้อัตโนมัติ)' : ''));
+  } catch (err) { say('บันทึกไม่สำเร็จ: ' + err.message); }
+  $('#ed-save').disabled = false;
+};
+
 document.addEventListener('click', async ev => {
+  const ed = ev.target.closest('.edit');
+  if (ed) return openEdit(ed.dataset.kind, ed.dataset.id);
   const u = ev.target.closest('.unmark');
   if (u) {
     if (!confirm('เปลี่ยนรายการนี้กลับเป็น "ยังไม่ปริ้น"?')) return;
