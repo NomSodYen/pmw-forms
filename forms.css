@@ -22,7 +22,9 @@
 .cash th { font-size: 12pt; }
 /* ใบเซ็นรับเงินเบิก : TH Sarabun New */
 .sign { font-family: "TH Sarabun New", "THSarabunNew", "Sarabun", sans-serif; font-size: 14pt; }
-.sign td.no { font-size: 17pt; font-weight: bold; }
+.sign td.no { font-size: 14pt; font-weight: bold; }
+.sign th { font-size: 13pt; }
+.sign td.gap { border: 0; }
 /* ใบรายงานการใช้รถ : Angsana New Bold */
 .car { font-family: "Angsana New", "AngsanaUPC", "Sarabun", serif; font-weight: bold; font-size: 13pt; }
 .car th { font-weight: bold; }

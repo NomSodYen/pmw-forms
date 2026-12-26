@@ -41,14 +41,16 @@ const PMW = (() => {
   const monthLabel = key => { const p = parts(key + '-01'); return p ? `${MONTHS[p.m - 1]} ${p.be}` : ''; };
 
   /* ---------- running number of a cash withdrawal (same rules as Code.gs) ---------- */
-  // '12', '0012' and '๐๐๑๒' are the same number; '' = not a number from 1 to 999999
+  // 'M0012', '12', '0012' and '๐๐๑๒' are the same number; '' = not a number from 1 to 999999.
+  // Shown and printed with an M in front; sent to and kept in the sheet as bare digits (0012). ท = the M key on a Thai keyboard.
   const unq = v => String(v ?? '').replace(/^'/, '').trim();
   const normNo = v => {
-    const s = unq(v).replace(/[๐-๙]/g, c => c.charCodeAt(0) - 0x0E50);
+    const s = unq(v).replace(/^[mท]\s*-?\s*/i, '').replace(/[๐-๙]/g, c => c.charCodeAt(0) - 0x0E50);
     return /^\d{1,12}$/.test(s) && +s >= 1 && +s <= 999999 ? String(+s) : '';
   };
-  const padNo = v => { const s = normNo(v); return s ? s.padStart(4, '0') : ''; };
-  const advOf = v => padNo(v) || unq(v).slice(0, 20);
+  const rawNo = v => { const s = normNo(v); return s ? s.padStart(4, '0') : ''; };
+  const padNo = v => { const s = rawNo(v); return s && 'M' + s; };
+  const advOf = v => rawNo(v) || unq(v).slice(0, 20);
   const KEYS = ['oil', 'toll', 'food', 'other'];
   const r2 = n => Math.round(n * 100) / 100;
   const paidOf = r => r2(KEYS.reduce((a, k) => a + num(r[k]), 0));
@@ -103,7 +105,7 @@ const PMW = (() => {
   }
   function mockApi(b) {
     const db = mockLoad(), no0 = error => ({ok: false, error}), BAD_NO = 'เลขที่ต้องเป็นตัวเลข 1 ถึง 999999', NOT_FOUND = 'ไม่พบรายการนี้ (อาจถูกลบไปแล้ว)';
-    const usedNo = no => ({ok: false, code: 'dup', error: `เลขที่ ${padNo(no)} ถูกใช้แล้ว ใช้ซ้ำไม่ได้`});
+    const usedNo = no => ({ok: false, code: 'dup', error: `เลขที่ ${rawNo(no)} ถูกใช้แล้ว ใช้ซ้ำไม่ได้`});
     const add = (kind, data, extra) => {
       const rec = {}; COLS[kind].forEach(c => rec[c] = '');
       Object.assign(rec, data, extra, {id: uid(), created: new Date().toISOString()});
@@ -126,7 +128,7 @@ const PMW = (() => {
       if (!unq(r.no)) return done({ok: true, id: add('cash', data, {})});
       const no = normNo(r.no); if (!no) return no0(BAD_NO);
       if (cashNo(no).length) return usedNo(no);
-      return done({ok: true, id: add('cash', data, {no: padNo(no)}), no: padNo(no)});
+      return done({ok: true, id: add('cash', data, {no: rawNo(no)}), no: rawNo(no)});
     }
     if (b.action === 'checkAdvance') {
       const no = normNo(b.no), hit = no && cashNo(no).find(x => !x.voidedAt);
@@ -166,8 +168,8 @@ const PMW = (() => {
           if (cashNo(no).length) return usedNo(no);
           const cars = was ? db.car.filter(x => normNo(x.advNo) === was).length : 0;
           if (cars && !b.confirmLinked) return {ok: false, code: 'linked', linked: cars,
-            error: `เลขที่ ${padNo(was)} มีใบรถผูกอยู่ ${cars} ใบ ถ้าเปลี่ยนเลข ใบรถจะยังชี้เลขเดิม ต้องไปแก้ที่ใบรถเอง`};
-          set.no = padNo(no); moved = was;
+            error: `เลขที่ ${rawNo(was)} มีใบรถผูกอยู่ ${cars} ใบ ถ้าเปลี่ยนเลข ใบรถจะยังชี้เลขเดิม ต้องไปแก้ที่ใบรถเอง`};
+          set.no = rawNo(no); moved = was;
         }
       }
       if (b.kind === 'car' && r.advNo !== undefined && advOf(r.advNo) !== (hit.advNo || '')) { set.advNo = advOf(r.advNo); moved = hit.advNo; }
@@ -182,7 +184,7 @@ const PMW = (() => {
     if (b.action === 'voidNo') {
       const no = normNo(b.no); if (!no) return no0(BAD_NO);
       const now = new Date().toISOString(), hits = cashNo(no);
-      if (!hits.length) return done({ok: true, id: add('cash', dataOf('cash', {}), {no: padNo(no), voidedAt: now}), voidedAt: now});
+      if (!hits.length) return done({ok: true, id: add('cash', dataOf('cash', {}), {no: rawNo(no), voidedAt: now}), voidedAt: now});
       const live = hits.find(x => !x.voidedAt);
       if (!live) return {ok: true, id: hits[0].id, voidedAt: hits[0].voidedAt};
       unprint(no); live.voidedAt = now; return done({ok: true, id: live.id, voidedAt: now});
@@ -207,9 +209,11 @@ const PMW = (() => {
   // a refusal is thrown in both modes; err.code and err.linked say which one it is
   function answer(data) {
     if (data.ok) return data;
-    throw Object.assign(new Error(data.error || 'server error'), {code: data.code || '', linked: data.linked || 0});
+    throw Object.assign(new Error((data.error || 'server error').replace(/(เลขที่ )(?=\d{4,6}(?!\d))/g, '$1M')), {code: data.code || '', linked: data.linked || 0});
   }
+  const bare = o => { const c = {...o}; ['no', 'advNo'].forEach(k => { if (c[k] !== undefined) c[k] = rawNo(c[k]) || c[k]; }); return c; };
   async function api(body) {
+    body = bare(body); if (body.record) body.record = bare(body.record);
     if (!cfg.API_URL) return answer(mockApi(JSON.parse(JSON.stringify(body))));     // local test mode
     const res = await fetch(cfg.API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
     return answer(await res.json());
@@ -259,23 +263,24 @@ const PMW = (() => {
     return html;
   }
 
-  /* ---------- ใบเซ็นรับเงินเบิก: pre-numbered lines, signed by hand (15 per A4) ---------- */
-  const SIGN_W = [50, 78, 128, 84, 176], SIGN_ROWS = 15;
+  /* ---------- ใบเซ็นรับเงินเบิก: pre-numbered lines, signed by hand (50 per A4: two halves of 25, so a line stays 9.5 mm high) ---------- */
+  const SIGN_W = [39, 38, 70, 46, 72], SIGN_GAP = 9, SIGN_ROWS = 50, SIGN_HALF = SIGN_ROWS / 2, SIGN_X = 28, SIGN_TW = 595 - 2 * SIGN_X;
   function renderSign(from, sheets) {
+    const head = '<th>เลขที่</th><th>วันที่</th><th>ชื่อผู้เบิก</th><th>จำนวนเงิน</th><th>ลายเซ็น</th>', gap = '<td class="gap"></td>';
+    const line = n => `<td class="c no">${padNo(n)}</td>${'<td></td>'.repeat(4)}`;
     let html = '';
     for (let p = 0; p < sheets; p++) {
       const a = from + p * SIGN_ROWS, b = a + SIGN_ROWS - 1;
       let body = '';
-      for (let n = a; n <= b; n++) body += `<tr style="height:40pt"><td class="c no">${padNo(n)}</td>${'<td></td>'.repeat(4)}</tr>`;
+      for (let i = 0; i < SIGN_HALF; i++) body += `<tr style="height:27pt">${line(a + i)}${gap}${line(a + i + SIGN_HALF)}</tr>`;
       html += `<div class="sheet sign">
-      <div class="abs" style="top:24pt;right:${CASH_X}pt;font-size:16pt;font-weight:bold">เลขที่ ${padNo(a)}-${padNo(b)}</div>
-      <div class="abs center" style="top:49pt;font-size:20pt;font-weight:bold">${COMPANY}</div>
-      <div class="abs" style="top:82pt;left:${CASH_X}pt;width:${CASH_TW}pt;border-top:1.5pt solid #000"></div>
-      <div class="abs center" style="top:87pt;font-size:16.5pt;font-weight:bold">ใบเซ็นรับเงินเบิก</div>
-      <table style="top:118pt;left:${CASH_X}pt;width:${CASH_TW}pt">${colgroup(SIGN_W)}
-        <tr style="height:24pt"><th>เลขที่</th><th>วันที่</th><th>ชื่อผู้เบิก</th><th>จำนวนเงิน</th><th>ลายเซ็นผู้รับเงิน</th></tr>
+      <div class="abs center" style="top:26pt;font-size:19pt;font-weight:bold">${COMPANY}</div>
+      <div class="abs center" style="top:50pt;font-size:16pt;font-weight:bold">ใบเซ็นรับเงินเบิก</div>
+      <div class="abs" style="top:52pt;right:${SIGN_X}pt;font-size:15pt;font-weight:bold">เลขที่ ${padNo(a)}-${padNo(b)}</div>
+      <table style="top:78pt;left:${SIGN_X}pt;width:${SIGN_TW}pt">${colgroup([...SIGN_W, SIGN_GAP, ...SIGN_W])}
+        <tr style="height:21pt">${head}${gap}${head}</tr>
         ${body}</table>
-      <div class="abs" style="top:750pt;left:${CASH_X}pt;width:${CASH_TW}pt;white-space:normal">ข้าพเจ้าได้รับเงินตามจำนวนที่ลงชื่อไว้ครบถ้วนแล้ว บรรทัดที่เขียนผิดให้ขีดฆ่า ห้ามใช้เลขซ้ำ</div>
+      <div class="abs" style="top:780pt;left:${SIGN_X}pt;width:${SIGN_TW}pt;white-space:normal">ข้าพเจ้าได้รับเงินตามจำนวนที่ลงชื่อไว้ครบถ้วนแล้ว บรรทัดที่เขียนผิดให้ขีดฆ่า ห้ามใช้เลขซ้ำ</div>
     </div>`;
     }
     return html;
@@ -359,7 +364,7 @@ const PMW = (() => {
   function openAdvances(db, today) {
     const day = iso => { const p = parts(iso); return p ? Date.UTC(p.y, p.m - 1, p.d) / 864e5 : NaN; };
     return linkCash(db).rows.filter(r => r.status === 'open').map(r => ({...r, days: Math.max(0, day(today) - day(r.date)) || 0}))
-      .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.no - b.no);
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)) || normNo(a.no) - normNo(b.no));
   }
   const usedNos = cash => [...new Set((cash || []).map(r => +normNo(r.no)).filter(Boolean))].sort((a, b) => a - b);   // cancelled ones included
   const topNo = cash => usedNos(cash).pop() || 0;

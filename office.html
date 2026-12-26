@@ -6,9 +6,9 @@
 <meta name="robots" content="noindex">
 <title>PMW ออฟฟิศ พิมพ์แบบฟอร์ม</title>
 <link rel="stylesheet" href="app.css?v=12">
-<link rel="stylesheet" href="forms.css?v=13">
+<link rel="stylesheet" href="forms.css?v=14">
 <script src="config.js?v=12"></script>
-<script src="forms.js?v=13"></script>
+<script src="forms.js?v=14"></script>
 <style>
 .st { display:inline-block; font-size:12px; padding:2px 7px; border-radius:9px; white-space:nowrap; }
 .st.no { background:#fde3c4; color:#8a4a00; font-weight:bold; }
@@ -76,7 +76,7 @@ tr.void td.keep { text-decoration:none; }
   <div class="card">
     <h2>บันทึกใบเบิกเงินสด</h2>
     <div class="grid4" style="grid-template-columns:120px 150px 1fr 160px;align-items:end">
-      <label>เลขที่<input id="n-no" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+      <label>เลขที่<input id="n-no" maxlength="8" autocomplete="off"></label>
       <label>วันที่ (ว/ด/ป พ.ศ.)<input id="n-date" type="text" inputmode="numeric" placeholder="วว/ดด/ปปปป" maxlength="10" autocomplete="off"></label>
       <label>รายการ<input id="n-item" placeholder="เช่น ซื้อลวดเชื่อม"></label>
       <label>ผู้ขอเบิก<input id="n-name" list="names" autocomplete="off"></label>
@@ -94,7 +94,7 @@ tr.void td.keep { text-decoration:none; }
 
   <div class="card">
     <h2>ติดตามเงินเบิก (ทุกเดือน)</h2>
-    <div class="row"><label style="width:190px">ค้นหาด้วยเลขที่ใบเบิก<input id="q" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="เช่น 0012"></label></div>
+    <div class="row"><label style="width:190px">ค้นหาด้วยเลขที่ใบเบิก<input id="q" maxlength="8" autocomplete="off" placeholder="เช่น M0012 หรือ 12"></label></div>
     <div id="q-out"></div>
     <div class="sec" id="gap-box"><h3>เลขที่ยังไม่ได้บันทึก</h3><div id="gaps"></div></div>
     <div class="sec" id="warn-box"><h3>จุดที่ต้องตรวจ</h3><div id="warns"></div></div>
@@ -111,7 +111,7 @@ tr.void td.keep { text-decoration:none; }
     </div>
     <details style="margin-top:8px"><summary style="cursor:pointer;font-size:14px;color:#2d6aa5">กระดาษหายหรือเสีย ปริ้นช่วงเดิมซ้ำ</summary>
       <p class="alert" style="margin-top:8px">ระวัง: ปริ้นซ้ำแล้วจะมีเลขเดียวกันบนกระดาษสองแผ่น ให้ทิ้งหรือขีดฆ่าแผ่นเก่าก่อนใช้แผ่นใหม่</p>
-      <div class="row"><label style="width:110px">เริ่มที่เลข<input id="sg-from" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+      <div class="row"><label style="width:110px">เริ่มที่เลข<input id="sg-from" maxlength="8" autocomplete="off"></label>
         <button class="btn" id="sg-again">ปริ้นช่วงนี้ซ้ำ</button></div>
     </details>
   </div>
@@ -310,7 +310,7 @@ function fillNo() {
   if (loaded && !noTouched) $('#n-no').value = PMW.padNo(PMW.nextNo(DB.cash));
   hintNo();
 }
-const skipped = n => { const next = PMW.nextNo(DB.cash); return +n > next ? PMW.gapText([next, +n - 1]) : ''; };
+const skipped = v => { const n = PMW.normNo(v), next = PMW.nextNo(DB.cash); return +n > next ? PMW.gapText([next, +n - 1]) : ''; };
 function hintNo() {
   const raw = $('#n-no').value.trim(), n = PMW.normNo(raw), say = [];
   let bad = false;
@@ -537,7 +537,7 @@ function openEdit(kind, id) {
   if (kind === 'cash') {
     $('#ed-title').textContent = 'แก้ใบเบิกเงินสด';
     $('#ed-body').innerHTML = `<div class="grid2">${field('วันที่ (ว/ด/ป พ.ศ.)', 'date', PMW.thInput(r.date), 'inputmode="numeric" maxlength="10" autocomplete="off"')}${field('ผู้ขอเบิก', 'name', r.name, 'list="names" autocomplete="off"')}</div>
-      <div class="grid2">${field('เลขที่' + (PMW.normNo(r.no) ? '' : ' (รายการเก่า เว้นว่างได้)'), 'no', PMW.padNo(r.no), 'inputmode="numeric" maxlength="6" autocomplete="off"')}${field('รายการ', 'item', r.item)}</div>
+      <div class="grid2">${field('เลขที่' + (PMW.normNo(r.no) ? '' : ' (รายการเก่า เว้นว่างได้)'), 'no', PMW.padNo(r.no), 'maxlength="8" autocomplete="off"')}${field('รายการ', 'item', r.item)}</div>
       <div class="grid4">${field('ค่าน้ำมัน', 'oil', r.oil, MONEY)}${field('ค่าทางด่วน', 'toll', r.toll, MONEY)}${field('ค่ากิน', 'food', r.food, MONEY)}${field('อื่นๆ', 'other', r.other, MONEY)}</div>`;
   } else {
     $('#ed-title').textContent = 'แก้ใบรายงานการใช้รถ' + (r.name ? ` (กรอกโดย ${r.name})` : '');
@@ -637,7 +637,7 @@ $('#n-save').onclick = async () => {
   if (!keyBox.value.trim() && PMW_CONFIG.API_URL) return say('ใส่รหัสออฟฟิศด้านบนก่อน', 1);
   if (!loaded) return say('กดโหลดข้อมูลด้านบนก่อน เพื่อให้รู้เลขล่าสุด', 1);
   if (!r.no) return say('ใส่เลขที่ให้ตรงกับบรรทัดที่เซ็นบนกระดาษ (ตัวเลข 1 ถึง 999999)', 1);
-  if (PMW.usedNos(DB.cash).includes(+r.no)) return say(`เลขที่ ${r.no} ถูกใช้แล้ว`, 1);
+  if (PMW.usedNos(DB.cash).includes(+PMW.normNo(r.no))) return say(`เลขที่ ${r.no} ถูกใช้แล้ว`, 1);
   if (skipped(r.no) && !confirm(`ข้ามเลข: ${skipped(r.no)} ยังไม่ได้บันทึก จะบันทึกเป็นเลขที่ ${r.no} ใช่ไหม?`)) return;
   $('#n-save').disabled = true; say('กำลังบันทึก...');
   try {
