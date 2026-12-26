@@ -40,6 +40,20 @@ const PMW = (() => {
   const monthKey = iso => String(iso || '').slice(0, 7);
   const monthLabel = key => { const p = parts(key + '-01'); return p ? `${MONTHS[p.m - 1]} ${p.be}` : ''; };
 
+  /* ---------- running number of a cash withdrawal (same rules as Code.gs) ---------- */
+  // '12', '0012' and '๐๐๑๒' are the same number; '' = not a number from 1 to 999999
+  const unq = v => String(v ?? '').replace(/^'/, '').trim();
+  const normNo = v => {
+    const s = unq(v).replace(/[๐-๙]/g, c => c.charCodeAt(0) - 0x0E50);
+    return /^\d{1,12}$/.test(s) && +s >= 1 && +s <= 999999 ? String(+s) : '';
+  };
+  const padNo = v => { const s = normNo(v); return s ? s.padStart(4, '0') : ''; };
+  const advOf = v => padNo(v) || unq(v).slice(0, 20);
+  const KEYS = ['oil', 'toll', 'food', 'other'];
+  const r2 = n => Math.round(n * 100) / 100;
+  const paidOf = r => r2(KEYS.reduce((a, k) => a + num(r[k]), 0));
+  const advanceOf = rep => r2((rep.rows || []).reduce((a, x) => a + num(x && x.advance), 0));
+
   function bahtText(amount) {
     const D = ['ศูนย์','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'], P = ['','สิบ','ร้อย','พัน','หมื่น','แสน'];
     const read = s => {
@@ -63,7 +77,7 @@ const PMW = (() => {
 
   /* ---------- backend: Apps Script web app, or a local mock when no URL is set ---------- */
   const cfg = window.PMW_CONFIG || {};
-  const mockLoad = () => JSON.parse(localStorage.getItem('pmw_mock') || '{"cash":[],"car":[]}');
+  const mockLoad = () => ({cash: [], car: [], noIssued: 0, ...JSON.parse(localStorage.getItem('pmw_mock') || '{}')});
   const mockSave = db => localStorage.setItem('pmw_mock', JSON.stringify(db));
   if (!cfg.API_URL) document.addEventListener('DOMContentLoaded', () => {
     const b = document.createElement('div');
@@ -74,33 +88,131 @@ const PMW = (() => {
   });
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-  async function api(body) {
-    if (!cfg.API_URL) {                       // local test mode
-      const db = mockLoad();
-      if (body.action === 'submit') {
-        const rec = {...body.record, id: uid(), created: new Date().toISOString()};
-        db[body.kind].push(rec); mockSave(db); return {ok: true, id: rec.id};
-      }
-      if (body.action === 'list') return {ok: true, ...db};
-      if (body.action === 'mark') {
-        let count = 0;
-        db[body.kind].forEach(r => { if ((body.ids || []).includes(r.id)) { r[body.field] = body.value; count++; } });
-        mockSave(db); return {ok: true, count};
-      }
-      if (body.action === 'update') {
-        const i = db[body.kind].findIndex(r => r.id === body.id);
-        if (i < 0) return {ok: false, error: 'ไม่พบรายการนี้'};
-        const o = db[body.kind][i];
-        db[body.kind][i] = {...body.record, id: o.id, created: o.created, printed: '', cashPrinted: ''};
-        mockSave(db); return {ok: true};
-      }
-      if (body.action === 'delete') { db[body.kind] = db[body.kind].filter(r => r.id !== body.id); mockSave(db); return {ok: true}; }
-      return {ok: false, error: 'unknown action'};
+  // the same cleaning, answers and refusals as Code.gs, so that what works in test mode works for real
+  const COLS = {
+    cash: ['id', 'created', 'date', 'item', 'oil', 'toll', 'food', 'other', 'name', 'printed', 'no', 'voidedAt', 'spent'],
+    car: ['id', 'created', 'date', 'plate', 'rows', 'staff', 'timeOut', 'timeBack', 'driver', 'requester', 'name', 'printed', 'cashPrinted', 'advNo']};
+  const txt = v => String(v ?? '').slice(0, 300);
+  const amt = v => { const t = txt(v).replace(/,/g, ''); return /^\d{0,9}(\.\d{1,2})?$/.test(t) ? t : ''; };
+  function dataOf(kind, r) {
+    if (kind === 'cash') return {date: txt(r.date), item: txt(r.item), oil: amt(r.oil), toll: amt(r.toll), food: amt(r.food), other: amt(r.other), name: txt(r.name)};
+    if (kind === 'car') return {date: txt(r.date), plate: txt(r.plate),
+      rows: (Array.isArray(r.rows) ? r.rows : []).slice(0, 4).map(x => ({place: txt(x.place), advance: amt(x.advance), oil: amt(x.oil), toll: amt(x.toll), food: amt(x.food), other: amt(x.other)})),
+      staff: txt(r.staff), timeOut: txt(r.timeOut), timeBack: txt(r.timeBack), driver: txt(r.driver), requester: txt(r.requester), name: txt(r.name)};
+    return null;
+  }
+  function mockApi(b) {
+    const db = mockLoad(), no0 = error => ({ok: false, error}), BAD_NO = 'เลขที่ต้องเป็นตัวเลข 1 ถึง 999999', NOT_FOUND = 'ไม่พบรายการนี้ (อาจถูกลบไปแล้ว)';
+    const usedNo = no => ({ok: false, code: 'dup', error: `เลขที่ ${padNo(no)} ถูกใช้แล้ว ใช้ซ้ำไม่ได้`});
+    const add = (kind, data, extra) => {
+      const rec = {}; COLS[kind].forEach(c => rec[c] = '');
+      Object.assign(rec, data, extra, {id: uid(), created: new Date().toISOString()});
+      db[kind].push(rec); return rec.id;
+    };
+    const done = res => { mockSave(db); return res; };
+    const unprint = v => {
+      const n = normNo(v); if (!n) return;
+      db.cash.forEach(r => { if (normNo(r.no) === n) r.printed = ''; });
+      db.car.forEach(r => { if (normNo(r.advNo) === n) r.cashPrinted = ''; });
+    };
+    const r = b.record || {}, cashNo = n => db.cash.filter(x => normNo(x.no) === n);
+    // test mode has no office password, but the public form key must still not open an office action
+    const isPublic = !!cfg.SUBMIT_KEY && b.key === cfg.SUBMIT_KEY;
+
+    if (b.action === 'submit') {
+      if (b.kind === 'cash' && isPublic) return no0('รหัสออฟฟิศไม่ถูกต้อง');
+      const data = dataOf(b.kind, r); if (!data) return no0('bad kind');
+      if (b.kind === 'car') return done({ok: true, id: add('car', data, {advNo: advOf(r.advNo)})});
+      if (!unq(r.no)) return done({ok: true, id: add('cash', data, {})});
+      const no = normNo(r.no); if (!no) return no0(BAD_NO);
+      if (cashNo(no).length) return usedNo(no);
+      return done({ok: true, id: add('cash', data, {no: padNo(no)}), no: padNo(no)});
     }
+    if (b.action === 'checkAdvance') {
+      const no = normNo(b.no), hit = no && cashNo(no).find(x => !x.voidedAt);
+      if (!hit) return {ok: true, found: false, match: false};
+      const sent = db.car.filter(x => normNo(x.advNo) === no).reduce((a, x) => a + advanceOf(x), 0);
+      return {ok: true, found: true, match: Math.abs(paidOf(hit) - sent - num(b.advance)) < 0.005};
+    }
+    if (isPublic) return no0('รหัสออฟฟิศไม่ถูกต้อง');
+    if (b.action === 'list') {
+      const res = {ok: true, noIssued: db.noIssued};
+      ['cash', 'car'].forEach(k => res[k] = db[k].map(x => { const o = {}; COLS[k].forEach(c => o[c] = x[c] ?? (c === 'rows' ? [] : '')); return o; }));
+      return res;
+    }
+    if (b.action === 'mark') {
+      if (!COLS[b.kind] || !COLS[b.kind].includes(b.field) || !['printed', 'cashPrinted'].includes(b.field)) return no0('bad field');
+      const hits = db[b.kind].filter(x => (b.ids || []).includes(x.id));
+      hits.forEach(x => x[b.field] = txt(b.value));
+      return done({ok: true, count: hits.length});
+    }
+    if (b.action === 'delete') {
+      if (!COLS[b.kind]) return no0('bad kind');
+      const hit = db[b.kind].find(x => x.id === b.id); if (!hit) return {ok: true};
+      if (b.kind === 'cash' && hit.no) return no0('รายการที่มีเลขที่ลบไม่ได้ ให้กดยกเลิกเลขแทน');
+      if (b.kind === 'car') unprint(hit.advNo);
+      db[b.kind] = db[b.kind].filter(x => x !== hit); return done({ok: true});
+    }
+    if (b.action === 'update') {
+      const data = dataOf(b.kind, r); if (!data) return no0('bad kind');
+      const hit = db[b.kind].find(x => x.id === b.id); if (!hit) return no0(NOT_FOUND);
+      const set = {printed: ''}; if (b.kind === 'car') set.cashPrinted = '';
+      let moved = '';
+      if (b.kind === 'cash' && r.no !== undefined) {
+        const no = normNo(r.no), was = normNo(hit.no);
+        if (!no && unq(r.no)) return no0(BAD_NO);
+        if (!no && was) return no0('เอาเลขที่ออกไม่ได้ แก้เป็นเลขอื่นหรือกดยกเลิกเลขแทน');
+        if (no !== was) {
+          if (cashNo(no).length) return usedNo(no);
+          const cars = was ? db.car.filter(x => normNo(x.advNo) === was).length : 0;
+          if (cars && !b.confirmLinked) return {ok: false, code: 'linked', linked: cars,
+            error: `เลขที่ ${padNo(was)} มีใบรถผูกอยู่ ${cars} ใบ ถ้าเปลี่ยนเลข ใบรถจะยังชี้เลขเดิม ต้องไปแก้ที่ใบรถเอง`};
+          set.no = padNo(no); moved = was;
+        }
+      }
+      if (b.kind === 'car' && r.advNo !== undefined && advOf(r.advNo) !== (hit.advNo || '')) { set.advNo = advOf(r.advNo); moved = hit.advNo; }
+      unprint(moved);
+      Object.assign(hit, data, set);
+      return done({ok: true});
+    }
+    if (b.action === 'issued') {
+      const no = normNo(b.no); if (!no) return no0(BAD_NO);
+      db.noIssued = Math.max(db.noIssued, +no); return done({ok: true, noIssued: db.noIssued});
+    }
+    if (b.action === 'voidNo') {
+      const no = normNo(b.no); if (!no) return no0(BAD_NO);
+      const now = new Date().toISOString(), hits = cashNo(no);
+      if (!hits.length) return done({ok: true, id: add('cash', dataOf('cash', {}), {no: padNo(no), voidedAt: now}), voidedAt: now});
+      const live = hits.find(x => !x.voidedAt);
+      if (!live) return {ok: true, id: hits[0].id, voidedAt: hits[0].voidedAt};
+      unprint(no); live.voidedAt = now; return done({ok: true, id: live.id, voidedAt: now});
+    }
+    if (b.action === 'clear') {
+      const hit = db.cash.find(x => x.id === b.id);
+      if (!hit) return no0(NOT_FOUND);
+      if (!hit.no) return no0('รายการเก่าที่ไม่มีเลขที่ ไม่ต้องเคลียร์');
+      if (hit.voidedAt) return no0('เลขที่นี้ยกเลิกแล้ว');
+      let spent = '';
+      if (b.spent) {
+        const o = {};
+        for (const k of KEYS) { o[k] = amt(b.spent[k]); if (!o[k] && txt(b.spent[k]).trim()) return no0('จำนวนเงินต้องเป็นตัวเลข'); }
+        if (KEYS.every(k => !o[k])) return no0('ใส่ยอดใช้จริงอย่างน้อยหนึ่งช่อง (ไม่ได้ใช้เลยให้ใส่ 0)');
+        spent = JSON.stringify(o);
+      }
+      unprint(hit.no); hit.spent = spent; return done({ok: true, spent});
+    }
+    return no0('unknown action');
+  }
+
+  // a refusal is thrown in both modes; err.code and err.linked say which one it is
+  function answer(data) {
+    if (data.ok) return data;
+    throw Object.assign(new Error(data.error || 'server error'), {code: data.code || '', linked: data.linked || 0});
+  }
+  async function api(body) {
+    if (!cfg.API_URL) return answer(mockApi(JSON.parse(JSON.stringify(body))));     // local test mode
     const res = await fetch(cfg.API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)});
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error || 'server error');
-    return data;
+    return answer(await res.json());
   }
 
   /* ---------- ใบเบิกเงินสด (one A4 per 22 rows) ---------- */
@@ -117,7 +229,7 @@ const PMW = (() => {
         const v = [num(r.oil), num(r.toll), num(r.food), num(r.other)], s = v.reduce((a, b) => a + b, 0);
         const left = has(r.left) ? num(r.left) : null;
         v.forEach((x, k) => tot[k] += x); tot[4] += s; if (left !== null) tot[5] += left;
-        body += `<tr style="height:20.3pt"><td class="c">${esc(dateShort(r.date))}</td><td>${esc(r.item)}</td>` +
+        body += `<tr style="height:20.3pt"><td class="c">${esc(dateShort(r.date))}</td><td>${r.no ? padNo(r.no) + ' ' : ''}${esc(r.item)}</td>` +
           v.map(x => `<td class="num">${moneyIf(x)}</td>`).join('') +
           `<td class="num">${moneyIf(s)}</td><td class="num">${left !== null ? money(left) : ''}</td><td class="c">${esc(firstName(r.name))}</td><td></td></tr>`;
       } else body += '<tr style="height:20.3pt">' + '<td></td>'.repeat(CASH_W.length) + '</tr>';
@@ -139,11 +251,33 @@ const PMW = (() => {
   }
 
   function renderCash(month, rows) {
-    rows = [...rows].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.created).localeCompare(String(b.created)));
+    rows = rows.filter(r => !r.voided).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.created).localeCompare(String(b.created)));
     const grand = rows.reduce((a, r) => a + num(r.oil) + num(r.toll) + num(r.food) + num(r.other), 0);
     const pages = Math.max(1, Math.ceil(rows.length / CASH_ROWS));
     let html = '';
     for (let p = 0; p < pages; p++) html += cashSheet(month, rows.slice(p * CASH_ROWS, (p + 1) * CASH_ROWS), p === pages - 1, grand);
+    return html;
+  }
+
+  /* ---------- ใบเซ็นรับเงินเบิก: pre-numbered lines, signed by hand (15 per A4) ---------- */
+  const SIGN_W = [50, 78, 128, 84, 176], SIGN_ROWS = 15;
+  function renderSign(from, sheets) {
+    let html = '';
+    for (let p = 0; p < sheets; p++) {
+      const a = from + p * SIGN_ROWS, b = a + SIGN_ROWS - 1;
+      let body = '';
+      for (let n = a; n <= b; n++) body += `<tr style="height:40pt"><td class="c no">${padNo(n)}</td>${'<td></td>'.repeat(4)}</tr>`;
+      html += `<div class="sheet sign">
+      <div class="abs" style="top:24pt;right:${CASH_X}pt;font-size:16pt;font-weight:bold">เลขที่ ${padNo(a)}-${padNo(b)}</div>
+      <div class="abs center" style="top:49pt;font-size:20pt;font-weight:bold">${COMPANY}</div>
+      <div class="abs" style="top:82pt;left:${CASH_X}pt;width:${CASH_TW}pt;border-top:1.5pt solid #000"></div>
+      <div class="abs center" style="top:87pt;font-size:16.5pt;font-weight:bold">ใบเซ็นรับเงินเบิก</div>
+      <table style="top:118pt;left:${CASH_X}pt;width:${CASH_TW}pt">${colgroup(SIGN_W)}
+        <tr style="height:24pt"><th>เลขที่</th><th>วันที่</th><th>ชื่อผู้เบิก</th><th>จำนวนเงิน</th><th>ลายเซ็นผู้รับเงิน</th></tr>
+        ${body}</table>
+      <div class="abs" style="top:750pt;left:${CASH_X}pt;width:${CASH_TW}pt;white-space:normal">ข้าพเจ้าได้รับเงินตามจำนวนที่ลงชื่อไว้ครบถ้วนแล้ว บรรทัดที่เขียนผิดให้ขีดฆ่า ห้ามใช้เลขซ้ำ</div>
+    </div>`;
+    }
     return html;
   }
 
@@ -163,6 +297,82 @@ const PMW = (() => {
       oil: oil || '', toll: toll || '', food: food || '', other: other || '', left: rows.some(r => has(r.advance)) ? adv - oil - toll - food - other : '',
       name: rep.requester || rep.driver || ''};
   }
+
+  /* ---------- withdrawals and car reports of the same number become one row (pure functions) ---------- */
+  const localDay = iso => { const d = new Date(unq(iso)); if (isNaN(d)) return ''; d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  function spentOf(r) {
+    const s = unq(r.spent); if (!s) return null;
+    try { const o = JSON.parse(s); return o && typeof o === 'object' ? o : null; } catch (e) { return null; }
+  }
+  const newest = list => list.every(Boolean) ? [...list].sort().pop() || '' : '';
+
+  // db = {cash, car} as the "list" action returns it.
+  // rows: one per withdrawal, plus one per car report that belongs to none. Each row has
+  //   status '' (no number) | 'open' | 'cleared' | 'void',  paid, diff (paid minus the advances on its car reports),
+  //   warn [text], cars [report], month, printed (only when every record in it is printed), marks (ids to mark, both sheets)
+  // carState: report id -> {warn} or {cash: its withdrawal}
+  function linkCash(db) {
+    const cash = db.cash || [], car = db.car || [], live = new Map(), dead = new Set(), cars = new Map(), carState = {}, solo = [];
+    cash.forEach(r => {
+      const n = normNo(r.no); if (!n) return;
+      if (unq(r.voidedAt)) dead.add(n); else if (!live.has(n)) live.set(n, r);
+    });
+    car.forEach(rep => {
+      const raw = unq(rep.advNo), n = normNo(raw), to = n && live.get(n);
+      if (to) { cars.set(to, (cars.get(to) || []).concat(rep)); carState[rep.id] = {cash: to}; return; }
+      carState[rep.id] = {warn: !raw ? '' : dead.has(n) ? `เลขที่ ${padNo(n)} ถูกยกเลิกแล้ว` : `ไม่พบเลขที่ ${padNo(n) || raw} ในใบเบิก`};
+      solo.push(rep);
+    });
+    const rows = cash.map(r => {
+      const n = normNo(r.no), base = {...r, no: padNo(n), status: '', paid: paidOf(r), warn: [], cars: [], month: monthKey(r.date),
+        printed: unq(r.printed), marks: {cash: [r.id], car: []}};
+      if (!n) return base;
+      if (unq(r.voidedAt)) return {...base, status: 'void', voided: true, month: base.month || monthKey(localDay(r.voidedAt))};
+      if (live.get(n) !== r) return {...base, status: 'open', warn: [`เลขที่ ${padNo(n)} ซ้ำกับอีกรายการ`]};
+      const reps = cars.get(r) || [], own = spentOf(r);
+      if (!reps.length && !own) return {...base, status: 'open'};
+      const real = {};
+      KEYS.forEach(k => real[k] = r2(reps.length ? reps.reduce((a, rep) => a + (rep.rows || []).reduce((t, x) => t + num(x && x[k]), 0), 0) : num(own[k])));
+      const out = {...base, status: 'cleared', cars: reps, left: r2(base.paid - paidOf(real))};
+      KEYS.forEach(k => out[k] = real[k] || '');
+      if (reps.length) {
+        out.advance = r2(reps.reduce((a, rep) => a + advanceOf(rep), 0));
+        out.diff = r2(base.paid - out.advance);
+        if (out.diff) out.warn.push(`ยอดไม่ตรง: จ่าย ${money(base.paid)} แต่ใบรถกรอกว่าเบิก ${money(out.advance)} ต่างกัน ${money(Math.abs(out.diff))}`);
+        if (own) out.warn.push('มีทั้งใบรถและยอดที่เคลียร์เอง ใช้ยอดจากใบรถ');
+        out.marks.car = reps.map(rep => rep.id);
+        out.printed = newest([out.printed, ...reps.map(rep => unq(rep.cashPrinted))]);
+      }
+      return out;
+    });
+    solo.forEach(rep => {
+      const c = carToCash(rep); if (!c) return;
+      const w = carState[rep.id].warn;
+      rows.push({...c, carId: rep.id, printed: unq(rep.cashPrinted), status: '', warn: w ? [w] : [], cars: [rep], month: monthKey(rep.date), marks: {cash: [], car: [rep.id]}});
+    });
+    return {rows, carState};
+  }
+  const cashRows = (db, month) => linkCash(db).rows.filter(r => r.month === month);
+  // ids for the "mark" action, both sheets at once
+  const marksOf = rows => [{kind: 'cash', field: 'printed', ids: rows.flatMap(r => r.marks.cash)}, {kind: 'car', field: 'cashPrinted', ids: rows.flatMap(r => r.marks.car)}];
+  // withdrawals of every month that nobody has cleared yet, oldest first
+  function openAdvances(db, today) {
+    const day = iso => { const p = parts(iso); return p ? Date.UTC(p.y, p.m - 1, p.d) / 864e5 : NaN; };
+    return linkCash(db).rows.filter(r => r.status === 'open').map(r => ({...r, days: Math.max(0, day(today) - day(r.date)) || 0}))
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.no - b.no);
+  }
+  const usedNos = cash => [...new Set((cash || []).map(r => +normNo(r.no)).filter(Boolean))].sort((a, b) => a - b);   // cancelled ones included
+  const topNo = cash => usedNos(cash).pop() || 0;
+  const nextNo = cash => topNo(cash) + 1;
+  // gaps between the first and the highest number used, as [from, to] (a mistyped 90000 must not make a list of 90,000 lines)
+  function missingNos(cash) {
+    const u = usedNos(cash), gaps = [];
+    for (let i = 1; i < u.length; i++) if (u[i] > u[i - 1] + 1) gaps.push([u[i - 1] + 1, u[i] - 1]);
+    return gaps;
+  }
+  const gapText = ([a, b]) => a === b ? padNo(a) : `${padNo(a)}-${padNo(b)}`;
+  // next signing sheet starts after everything printed or used
+  const nextSign = db => Math.max(+db.noIssued || 0, topNo(db.cash)) + 1;
 
   function carBlock(rep, top) {
     const t = y => top + y;
@@ -232,5 +442,6 @@ const PMW = (() => {
     return root;
   }
 
-  return {thInput, parseTh, dateMask, esc, num, has, money, todayISO, dateShort, monthKey, monthLabel, bahtText, api, renderCash, renderCar, carLeft, carToCash, fitText, MONTHS};
+  return {unq, normNo, padNo, paidOf, advanceOf, spentOf, linkCash, cashRows, marksOf, openAdvances, usedNos, topNo, nextNo, missingNos, gapText, nextSign, renderSign, SIGN_ROWS, KEYS,
+    thInput, parseTh, dateMask, esc, num, has, money, todayISO, dateShort, monthKey, monthLabel, bahtText, api, renderCash, renderCar, carLeft, carToCash, fitText, MONTHS};
 })();

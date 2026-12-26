@@ -6,7 +6,7 @@
 <title>PMW ใบรายงานการใช้รถ</title>
 <link rel="stylesheet" href="app.css?v=4">
 <script src="config.js?v=4"></script>
-<script src="forms.js?v=4"></script>
+<script src="forms.js?v=5"></script>
 </head>
 <body>
 <header style="padding-bottom:12px">
@@ -17,6 +17,10 @@
 <main>
   <label class="name">ชื่อผู้กรอก
     <input id="me" autocomplete="name" placeholder="ชื่อ-นามสกุล">
+  </label>
+
+  <label class="name">เลขที่ใบเบิก (ถ้ามี)
+    <input id="car-no" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="เลขหน้าบรรทัดที่เซ็นรับเงิน เช่น 0012">
   </label>
 
   <section id="tab-car">
@@ -38,6 +42,13 @@
     <button class="send" id="car-send">ส่งใบรายงานใช้รถ</button>
   </section>
 
+  <div id="warn" role="alert" style="display:none;margin-top:14px;padding:12px;border-radius:8px;background:#fff1dc;color:#7a4200">
+    <div id="warn-t"></div>
+    <div class="grid2" style="margin-top:10px;gap:8px 10px">
+      <button class="ghost" id="warn-back" style="margin:0">กลับไปแก้</button>
+      <button class="ghost" id="warn-go" style="margin:0">ส่งต่อเลย</button>
+    </div>
+  </div>
   <div id="msg" role="status"></div>
 </main>
 
@@ -88,6 +99,26 @@ $('#car-add').onclick = newCar; newCar();
 $('#car-date').value = PMW.thInput(PMW.todayISO());
 PMW.dateMask($('#car-date'));
 
+// ask the office's records whether the number and the amount agree. No answer (bad signal, slow server) never blocks sending.
+async function advanceProblem(no, advance) {
+  let slow;
+  try {
+    const r = await Promise.race([PMW.api({action: 'checkAdvance', key: PMW_CONFIG.SUBMIT_KEY, no, advance}),
+      new Promise((ok, no) => slow = setTimeout(() => no(new Error('timeout')), 8000))]);
+    if (!r.found) return `ไม่พบเลขที่ใบเบิก ${PMW.padNo(no)} ในระบบ ลองดูเลขหน้าบรรทัดที่เซ็นอีกครั้ง`;
+    if (!r.match) return `"เงินที่เบิกไป" รวม ${PMW.money(advance)} บาท ไม่ตรงกับที่ออฟฟิศบันทึกไว้ของเลขที่ ${PMW.padNo(no)} (ถ้าเลขนี้ส่งหลายใบ ให้รวมทุกใบ)`;
+    return '';
+  } catch (e) { return ''; } finally { clearTimeout(slow); }
+}
+function askSend(text) {
+  return new Promise(done => {
+    const end = go => { $('#warn').style.display = 'none'; done(go); };
+    $('#warn-t').textContent = text; $('#warn').style.display = '';
+    $('#warn-back').onclick = () => end(false); $('#warn-go').onclick = () => end(true);
+    $('#warn').scrollIntoView({block: 'nearest'});
+  });
+}
+
 $('#car-send').onclick = async () => {
   const name = me.value.trim(); if (!name) return msg('กรุณากรอกชื่อผู้กรอกด้านบน', 1);
   const rows = [];
@@ -102,14 +133,22 @@ $('#car-send').onclick = async () => {
   if (!iso) return msg('วันที่ไม่ถูกต้อง ใส่แบบ วว/ดด/ปปปป เช่น 10/12/2569', 1);
   const rec = {plate: $('#car-plate').value.trim(), date: iso, rows, staff: $('#car-staff').value.trim(),
     timeOut: $('#car-out').value, timeBack: $('#car-back').value,
-    driver: $('#car-driver').value.trim(), requester: $('#car-req').value.trim() || name, name};
+    driver: $('#car-driver').value.trim(), requester: $('#car-req').value.trim() || name, name, advNo: PMW.padNo($('#car-no').value)};
   if (!rec.plate || !rec.date) return msg('กรอกเลขทะเบียนและวันที่', 1);
   if (!rows.length) return msg('กรอกสถานที่ไปอย่างน้อยหนึ่งแห่ง', 1);
-  const btn = $('#car-send'); btn.disabled = true; msg('กำลังส่ง...');
+  if ($('#car-no').value.trim() && !rec.advNo) return msg('เลขที่ใบเบิกต้องเป็นตัวเลข ถ้าไม่มีให้เว้นว่าง', 1);
+  const btn = $('#car-send'); btn.disabled = true;
+  if (rec.advNo) {
+    msg('กำลังตรวจเลขที่ใบเบิก...');
+    const bad = await advanceProblem(rec.advNo, PMW.advanceOf(rec));
+    msg('');
+    if (bad && !await askSend(bad)) { btn.disabled = false; $('#car-no').focus(); return; }
+  }
+  msg('กำลังส่ง...');
   try {
     await PMW.api({action: 'submit', kind: 'car', key: PMW_CONFIG.SUBMIT_KEY, record: rec});
     carBox.innerHTML = ''; newCar();
-    ['#car-plate','#car-staff','#car-out','#car-back','#car-driver','#car-req'].forEach(s => $(s).value = '');
+    ['#car-no','#car-plate','#car-staff','#car-out','#car-back','#car-driver','#car-req'].forEach(s => $(s).value = '');
     $('#car-date').value = PMW.thInput(PMW.todayISO());
     msg('ส่งใบรายงานใช้รถแล้ว ขอบคุณครับ');
   } catch (e) { msg('ส่งไม่สำเร็จ: ' + e.message + ' ลองใหม่อีกครั้ง', 1); }

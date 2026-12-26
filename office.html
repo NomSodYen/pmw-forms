@@ -6,9 +6,9 @@
 <meta name="robots" content="noindex">
 <title>PMW ออฟฟิศ พิมพ์แบบฟอร์ม</title>
 <link rel="stylesheet" href="app.css?v=12">
-<link rel="stylesheet" href="forms.css?v=12">
+<link rel="stylesheet" href="forms.css?v=13">
 <script src="config.js?v=12"></script>
-<script src="forms.js?v=12"></script>
+<script src="forms.js?v=13"></script>
 <style>
 .st { display:inline-block; font-size:12px; padding:2px 7px; border-radius:9px; white-space:nowrap; }
 .st.no { background:#fde3c4; color:#8a4a00; font-weight:bold; }
@@ -25,15 +25,41 @@ tr.done td { color:#8795a3; }
 #ask .no { background:#e1e7ed; color:#1d2733; }
 @media print { #ask { display:none !important; } }
 .edit { border:0; background:none; color:#2d6aa5; cursor:pointer; font:inherit; margin-right:6px; }
-#ed { border:0; border-radius:12px; padding:0; width:min(760px, 96vw); max-height:92vh; box-shadow:0 10px 40px rgba(0,0,0,.35); }
-#ed::backdrop { background:rgba(20,30,40,.45); }
-#ed form { padding:14px 16px 12px; }
-#ed h2 { margin:0 0 10px; font-size:19px; color:#1f3b57; }
+#ed, #cl { border:0; border-radius:12px; padding:0; width:min(760px, 96vw); max-height:92vh; box-shadow:0 10px 40px rgba(0,0,0,.35); }
+#ed::backdrop, #cl::backdrop { background:rgba(20,30,40,.45); }
+#ed form, #cl form { padding:14px 16px 12px; }
+#ed h2, #cl h2 { margin:0 0 10px; font-size:19px; color:#1f3b57; }
 #ed .item { margin-bottom:10px; }
-#ed .foot { display:flex; gap:8px; align-items:center; flex-wrap:wrap; position:sticky; bottom:0; background:#fff; padding-top:8px; }
-#ed .warn { background:#fff1dc; color:#7a4200; padding:8px 10px; border-radius:8px; font-size:14px; margin:0 0 10px; }
-#ed-msg { color:#8a1f1f; font-size:14px; }
-@media print { #ed { display:none !important; } }
+#ed .foot, #cl .foot { display:flex; gap:8px; align-items:center; flex-wrap:wrap; position:sticky; bottom:0; background:#fff; padding-top:8px; }
+#ed .warn, #cl .warn { background:#fff1dc; color:#7a4200; padding:8px 10px; border-radius:8px; font-size:14px; margin:0 0 10px; }
+#ed-msg, #cl-msg { color:#8a1f1f; font-size:14px; }
+@media print { #ed, #cl { display:none !important; } }
+.st.open { background:#fff6bf; color:#5a4a00; }
+.st.void { background:#e1e7ed; color:#5b6b7b; }
+.bad-note { color:#b01515; font-size:12px; white-space:normal; min-width:150px; }
+.sub { color:#5b6b7b; font-size:12px; white-space:nowrap; }
+tr.void td { color:#8795a3; text-decoration:line-through; }
+tr.void td.keep { text-decoration:none; }
+.no-cell { font-weight:bold; }
+/* 12 columns must fit the card: long texts wrap and the row buttons stack, so no button is pushed out of sight */
+#cash-list td:nth-child(3), #cash-list td:nth-child(9) { white-space:normal; min-width:90px; }
+#cash-list td:last-child { white-space:normal; width:112px; min-width:112px; }
+#cash-list td:last-child button { display:block; text-align:left; padding:2px 0; }
+#cash-list td:nth-child(11) .unmark { display:block; padding:2px 0 0; }
+#cash-list .bad-note { min-width:120px; }
+#n-no { font-size:24px; font-weight:bold; padding:3px 8px; text-align:center; letter-spacing:1px; }
+#n-hint { font-size:14px; margin:0 0 6px; color:#7a4200; }
+#n-hint.bad2 { color:#b01515; font-weight:bold; }
+.sec { margin:12px 0 0; }
+.sec h3 { font-size:15px; margin:0 0 6px; color:#1f3b57; }
+.gap { display:inline-block; background:#fff1dc; border-radius:8px; padding:4px 8px; margin:0 6px 6px 0; font-size:14px; }
+.lnk { border:0; background:none; color:#2d6aa5; cursor:pointer; font:inherit; font-size:14px; text-decoration:underline; padding:0 3px; }
+.lnk.red { color:#b33; }
+.alert { background:#fbe3e3; color:#8a1f1f; border-radius:8px; padding:7px 10px; margin:0 0 6px; font-size:14px; }
+.found { border:1px solid #d3dbe3; border-radius:8px; padding:8px 10px; margin-top:8px; font-size:15px; }
+.found p { margin:0 0 5px; }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:end; }
+.row label { margin:0; }
 </style>
 </head>
 <body>
@@ -49,11 +75,14 @@ tr.done td { color:#8795a3; }
 
   <div class="card">
     <h2>บันทึกใบเบิกเงินสด</h2>
-    <div class="grid4" style="grid-template-columns:150px 1fr 160px">
+    <div class="grid4" style="grid-template-columns:120px 150px 1fr 160px;align-items:end">
+      <label>เลขที่<input id="n-no" inputmode="numeric" maxlength="6" autocomplete="off"></label>
       <label>วันที่ (ว/ด/ป พ.ศ.)<input id="n-date" type="text" inputmode="numeric" placeholder="วว/ดด/ปปปป" maxlength="10" autocomplete="off"></label>
       <label>รายการ<input id="n-item" placeholder="เช่น ซื้อลวดเชื่อม"></label>
-      <label>ผู้ขอเบิก<input id="n-name"></label>
+      <label>ผู้ขอเบิก<input id="n-name" list="names" autocomplete="off"></label>
     </div>
+    <datalist id="names"></datalist>
+    <p id="n-hint"></p>
     <div class="grid4">
       <label>ค่าน้ำมัน<input id="n-oil" inputmode="decimal"></label>
       <label>ค่าทางด่วน<input id="n-toll" inputmode="decimal"></label>
@@ -64,9 +93,33 @@ tr.done td { color:#8795a3; }
   </div>
 
   <div class="card">
+    <h2>ติดตามเงินเบิก (ทุกเดือน)</h2>
+    <div class="row"><label style="width:190px">ค้นหาด้วยเลขที่ใบเบิก<input id="q" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="เช่น 0012"></label></div>
+    <div id="q-out"></div>
+    <div class="sec" id="gap-box"><h3>เลขที่ยังไม่ได้บันทึก</h3><div id="gaps"></div></div>
+    <div class="sec" id="warn-box"><h3>จุดที่ต้องตรวจ</h3><div id="warns"></div></div>
+    <div class="sec"><h3>ยังไม่เคลียร์ <span id="open-sum"></span></h3>
+      <table class="list"><thead><tr><th>เลขที่</th><th>วันที่</th><th>ค้างมา</th><th>รายการ</th><th>ผู้ขอเบิก</th><th>ยอดเบิก</th><th></th></tr></thead><tbody id="open-list"></tbody></table></div>
+  </div>
+
+  <div class="card">
+    <h2>ใบเซ็นรับเงิน (กระดาษให้คนงานเซ็น)</h2>
+    <div class="row">
+      <label style="width:110px">จำนวนแผ่น<input id="sg-count" type="number" min="1" max="20" value="1"></label>
+      <button class="btn print" id="sg-print">พิมพ์ใบเซ็นรับเงิน</button>
+      <span id="sg-range" class="hint" style="margin:0 0 10px"></span>
+    </div>
+    <details style="margin-top:8px"><summary style="cursor:pointer;font-size:14px;color:#2d6aa5">กระดาษหายหรือเสีย ปริ้นช่วงเดิมซ้ำ</summary>
+      <p class="alert" style="margin-top:8px">ระวัง: ปริ้นซ้ำแล้วจะมีเลขเดียวกันบนกระดาษสองแผ่น ให้ทิ้งหรือขีดฆ่าแผ่นเก่าก่อนใช้แผ่นใหม่</p>
+      <div class="row"><label style="width:110px">เริ่มที่เลข<input id="sg-from" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+        <button class="btn" id="sg-again">ปริ้นช่วงนี้ซ้ำ</button></div>
+    </details>
+  </div>
+
+  <div class="card">
     <h2>ใบเบิกเงินสด <span id="cash-count"></span></h2>
     <div id="cash-stat" class="pstat" style="display:none"></div>
-    <table class="list"><thead><tr><th>วันที่</th><th>รายการ</th><th>น้ำมัน</th><th>ทางด่วน</th><th>ค่ากิน</th><th>อื่นๆ</th><th>ผู้ขอเบิก</th><th>สถานะ</th><th></th></tr></thead><tbody id="cash-list"></tbody></table>
+    <table class="list"><thead><tr><th>เลขที่</th><th>วันที่</th><th>รายการ</th><th>น้ำมัน</th><th>ทางด่วน</th><th>ค่ากิน</th><th>อื่นๆ</th><th>คงเหลือ</th><th>ผู้ขอเบิก</th><th>เคลียร์เงิน</th><th>ปริ้น</th><th></th></tr></thead><tbody id="cash-list"></tbody></table>
     <p><button class="btn print" id="cash-print">พิมพ์ใบเบิกเงินสดเดือนนี้</button>
        <button class="btn" id="cash-blank">พิมพ์ใบเปล่า</button>
        <button class="btn" id="cash-mark" title="ใช้กับใบที่ปริ้นไปแล้วก่อนมีระบบนี้">ติ๊กว่าเดือนนี้ปริ้นแล้ว (ไม่ปริ้นใหม่)</button></p>
@@ -75,7 +128,7 @@ tr.done td { color:#8795a3; }
   <div class="card">
     <h2>ใบรายงานการใช้รถ <span id="car-count"></span></h2>
     <div id="car-stat" class="pstat" style="display:none"></div>
-    <table class="list"><thead><tr><th><input type="checkbox" id="car-all" style="width:auto;display:inline" title="เลือกทั้งหมด"></th><th>วันที่</th><th>ทะเบียน</th><th>สถานที่</th><th>ผู้ขับขี่</th><th>ผู้เบิก</th><th>สถานะ</th><th></th></tr></thead><tbody id="car-list"></tbody></table>
+    <table class="list"><thead><tr><th><input type="checkbox" id="car-all" style="width:auto;display:inline" title="เลือกทั้งหมด"></th><th>วันที่</th><th>ทะเบียน</th><th>สถานที่</th><th>ผู้ขับขี่</th><th>ผู้เบิก</th><th>เลขที่ใบเบิก</th><th>สถานะ</th><th></th></tr></thead><tbody id="car-list"></tbody></table>
     <p><label style="display:inline-block;margin:0 8px 0 0;vertical-align:middle">จำนวนใบต่อหน้า
          <select id="car-per" style="display:inline-block;width:auto;margin-left:4px">
            <option value="1">1 ใบต่อหน้า</option><option value="2">2 ใบต่อหน้า</option><option value="3">3 ใบต่อหน้า</option>
@@ -94,7 +147,21 @@ tr.done td { color:#8795a3; }
   <h2 id="ed-title"></h2>
   <div id="ed-warn" class="warn" style="display:none"></div>
   <div id="ed-body"></div>
+  <div id="ed-paper" class="warn" style="display:none"></div>
   <div class="foot"><button type="button" class="btn print" id="ed-save">บันทึกการแก้ไข</button><button type="button" class="btn" id="ed-cancel" style="background:#e1e7ed;color:#1d2733">ยกเลิก</button><span id="ed-msg"></span></div>
+</form></dialog>
+<dialog id="cl"><form method="dialog" id="cl-form">
+  <h2 id="cl-title"></h2>
+  <p id="cl-info" style="margin:0 0 8px"></p>
+  <div id="cl-warn" class="warn" style="display:none"></div>
+  <div class="grid4">
+    <label>ใช้จริง ค่าน้ำมัน<input id="cl-oil" inputmode="decimal"></label>
+    <label>ค่าทางด่วน<input id="cl-toll" inputmode="decimal"></label>
+    <label>ค่ากิน<input id="cl-food" inputmode="decimal"></label>
+    <label>อื่นๆ<input id="cl-other" inputmode="decimal"></label>
+  </div>
+  <p class="left">คงเหลือ <b id="cl-left">-</b></p>
+  <div class="foot"><button type="button" class="btn print" id="cl-save">บันทึกว่าเคลียร์แล้ว</button><button type="button" class="btn" id="cl-undo" style="background:#b33">ล้างการเคลียร์</button><button type="button" class="btn" id="cl-cancel" style="background:#e1e7ed;color:#1d2733">ปิด</button><span id="cl-msg"></span></div>
 </form></dialog>
 <template id="tpl-place">
   <fieldset class="item">
@@ -116,25 +183,24 @@ tr.done td { color:#8795a3; }
 
 <script>
 const $ = s => document.querySelector(s);
-let DB = {cash: [], car: []};
+let DB = {cash: [], car: [], noIssued: 0}, loaded = false;
 const keyBox = $('#key');
 keyBox.value = localStorage.getItem('pmw_office_key') || '';
 
 function msg(t, bad) { const m = $('#msg'); m.textContent = t; m.className = bad ? 'bad' : (t ? 'good' : ''); m.style.marginBottom = t ? '12px' : '0'; }
 const thisMonth = () => PMW.monthKey(PMW.todayISO());
 
-function fillMonths() {
-  const keep = $('#month').value || thisMonth();
+function fillMonths(go) {
+  const keep = go || $('#month').value || thisMonth();
   const set = new Set([thisMonth()]);
-  DB.cash.forEach(r => set.add(PMW.monthKey(r.date))); DB.car.forEach(r => set.add(PMW.monthKey(r.date)));
+  PMW.linkCash(DB).rows.forEach(r => set.add(r.month)); DB.car.forEach(r => set.add(PMW.monthKey(r.date)));
   $('#month').innerHTML = [...set].filter(Boolean).sort().reverse().map(m => `<option value="${m}">${PMW.monthLabel(m)}</option>`).join('');
   $('#month').value = set.has(keep) ? keep : thisMonth();
 }
-// ใบเบิกเงินสด = rows typed here + one summed row per vehicle report of the month (always recomputed, never stored)
-const cashOf = m => DB.cash.filter(r => PMW.monthKey(r.date) === m)
-  .concat(DB.car.filter(r => PMW.monthKey(r.date) === m).map(rep => {
-    const c = PMW.carToCash(rep); if (c) { c.carId = rep.id; c.printed = rep.cashPrinted; } return c;
-  }).filter(Boolean));
+// ใบเบิกเงินสด = withdrawals typed here, joined with the vehicle reports of the same number, + one row per
+// vehicle report without a number (always recomputed, never stored). Cancelled ones show here but never print.
+const cashOf = m => PMW.cashRows(DB, m);
+const onPaper = m => cashOf(m).filter(r => !r.voided);
 // printed time stamps: ISO string ('' = not printed yet); the sheet may keep a leading apostrophe
 const when = v => String(v || '').replace(/^'/, '');
 function whenText(v) {
@@ -142,17 +208,35 @@ function whenText(v) {
   const p = n => String(n).padStart(2, '0');
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${String(d.getFullYear() + 543).slice(2)} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-const stBadge = (r, kind, field, id) => when(r[field === 'cashPrinted' ? 'printed' : field])
-  ? `<span class="st yes">✓ ปริ้นแล้ว ${whenText(r[field === 'cashPrinted' ? 'printed' : field])}</span><button class="unmark" data-kind="${kind}" data-field="${field}" data-id="${PMW.esc(id)}" title="เปลี่ยนกลับเป็นยังไม่ปริ้น">ยกเลิก</button>`
+const stBadge = (printed, marks) => when(printed)
+  ? `<span class="st yes">✓ ปริ้นแล้ว ${whenText(printed)}</span><button class="unmark" data-marks="${PMW.esc(JSON.stringify(marks))}" title="เปลี่ยนกลับเป็นยังไม่ปริ้น">ยกเลิก</button>`
   : '<span class="st no">ยังไม่ปริ้น</span>';
+const rowBadge = r => stBadge(r.printed, PMW.marksOf([r]));
+// clearing state of a withdrawal: badge, what was paid, and any warning in red
+function clBadge(r) {
+  const e = PMW.esc, notes = r.warn.map(w => `<div class="bad-note">${e(w)}</div>`).join('');
+  if (r.status === 'void') return '<span class="st void">ยกเลิก</span>';
+  if (r.status === 'open') return '<span class="st open">ยังไม่เคลียร์</span>' + notes;
+  if (r.status === 'cleared') return `<span class="st yes">เคลียร์แล้ว</span> <span class="sub">เบิก ${PMW.money(r.paid)}</span>${notes}`;
+  return notes;
+}
+function rowButtons(r) {
+  const e = PMW.esc;
+  if (r.fromCar) return '<span class="tag" title="ดึงจากใบรายงานการใช้รถอัตโนมัติ แก้หรือลบที่ใบรถ">ใบรถ</span>';
+  if (r.voided) return '';
+  return (r.cars.length ? '<span class="tag" title="ยอดใช้จริงมาจากใบรถที่กรอกเลขนี้">มีใบรถ</span> ' : '') +
+    `<button class="edit" data-kind="cash" data-id="${e(r.id)}">แก้</button>` +
+    (r.no && (!r.cars.length || PMW.spentOf(r)) ? `<button class="edit clr" data-id="${e(r.id)}">${PMW.spentOf(r) ? 'แก้ยอดเคลียร์' : 'เคลียร์โดยไม่มีใบรถ'}</button>` : '') +
+    (r.no ? `<button class="del void" data-no="${e(r.no)}">ยกเลิกเลข</button>` : `<button class="del" data-kind="cash" data-id="${e(r.id)}">ลบ</button>`);
+}
 const latest = rows => rows.map(r => when(r.printed)).filter(Boolean).sort().pop();
 function statLine(el, html, cls) { el.style.display = html ? '' : 'none'; el.className = 'pstat ' + (cls || ''); el.innerHTML = html || ''; }
 const carOf = m => DB.car.filter(r => PMW.monthKey(r.date) === m).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
 function draw() {
-  const m = $('#month').value, e = PMW.esc, cash = cashOf(m), car = carOf(m);
+  const m = $('#month').value, e = PMW.esc, all = cashOf(m), cash = all.filter(r => !r.voided), car = carOf(m), state = PMW.linkCash(DB).carState;
   const nCar = cash.filter(r => r.fromCar).length;
-  $('#cash-count').textContent = `(${cash.length} รายการ${nCar ? `, จากใบรายงานการใช้รถ ${nCar}` : ''})`;
+  $('#cash-count').textContent = `(${cash.length} รายการ${nCar ? `, จากใบรายงานการใช้รถ ${nCar}` : ''}${all.length > cash.length ? `, ยกเลิก ${all.length - cash.length}` : ''})`;
   const carTodo = car.filter(r => !when(r.printed)).length;
   $('#car-count').textContent = `(${car.length} ใบ)`;
   const cashTodo = cash.filter(r => !when(r.printed)).length;
@@ -163,30 +247,178 @@ function draw() {
   if (!car.length) statLine($('#car-stat'), '');
   else if (!carTodo) statLine($('#car-stat'), '✓ ปริ้นใบรายงานการใช้รถเดือนนี้ครบทุกใบแล้ว', 'yes');
   else statLine($('#car-stat'), `ยังไม่ได้ปริ้น <b>${carTodo} ใบ</b> จาก ${car.length} ใบ (ติ๊กเลือกไว้ให้แล้ว กด "พิมพ์ใบที่เลือก" ได้เลย)`, 'no');
-  $('#cash-list').innerHTML = cash.sort((a, b) => String(a.date).localeCompare(String(b.date))).map(r => `<tr${when(r.printed) ? ' class="done"' : ''}><td>${e(PMW.dateShort(r.date))}</td><td>${e(r.item)}</td>
-    <td class="n">${PMW.money(r.oil)}</td><td class="n">${PMW.money(r.toll)}</td><td class="n">${PMW.money(r.food)}</td><td class="n">${PMW.money(r.other)}</td>
-    <td>${e(r.name)}</td><td>${r.fromCar ? stBadge(r, 'car', 'cashPrinted', r.carId) : stBadge(r, 'cash', 'printed', r.id)}</td><td>${r.fromCar ? '<span class="tag" title="ดึงจากใบรายงานการใช้รถอัตโนมัติ แก้หรือลบที่ใบรถ">ใบรถ</span>' : `<button class="edit" data-kind="cash" data-id="${e(r.id)}">แก้</button><button class="del" data-kind="cash" data-id="${e(r.id)}">ลบ</button>`}</td></tr>`).join('') || '<tr><td colspan="9">ยังไม่มีรายการ</td></tr>';
+  $('#cash-list').innerHTML = all.sort((a, b) => String(a.date).localeCompare(String(b.date))).map(r => `<tr class="${r.voided ? 'void' : when(r.printed) ? 'done' : ''}"><td class="no-cell">${e(r.no)}</td><td>${e(PMW.dateShort(r.date))}</td><td>${e(r.item)}</td>
+    <td class="n">${PMW.money(r.oil)}</td><td class="n">${PMW.money(r.toll)}</td><td class="n">${PMW.money(r.food)}</td><td class="n">${PMW.money(r.other)}</td><td class="n">${PMW.money(r.left)}</td>
+    <td>${e(r.name)}</td><td class="keep">${clBadge(r)}</td><td class="keep">${r.voided ? '' : rowBadge(r)}</td><td class="keep">${rowButtons(r)}</td></tr>`).join('') || '<tr><td colspan="12">ยังไม่มีรายการ</td></tr>';
   $('#car-list').innerHTML = car.map(r => `<tr${when(r.printed) ? ' class="done"' : ''}><td><input type="checkbox" class="pick" value="${e(r.id)}" style="width:auto;display:inline"${when(r.printed) ? '' : ' checked'}></td>
-    <td>${e(PMW.dateShort(r.date))}</td><td>${e(r.plate)}</td><td>${e((r.rows || []).map(x => x.place).join(', '))}</td><td>${e(r.driver)}</td><td>${e(r.requester)}</td><td>${stBadge(r, 'car', 'printed', r.id)}</td>
-    <td><button class="edit" data-kind="car" data-id="${e(r.id)}">แก้</button><button class="del" data-kind="car" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="8">ยังไม่มีรายการ</td></tr>';
+    <td>${e(PMW.dateShort(r.date))}</td><td>${e(r.plate)}</td><td>${e((r.rows || []).map(x => x.place).join(', '))}</td><td>${e(r.driver)}</td><td>${e(r.requester)}</td><td>${carNo(r, state)}</td><td>${stBadge(r.printed, [{kind: 'car', field: 'printed', ids: [r.id]}])}</td>
+    <td><button class="edit" data-kind="car" data-id="${e(r.id)}">แก้</button><button class="del" data-kind="car" data-id="${e(r.id)}">ลบ</button></td></tr>`).join('') || '<tr><td colspan="9">ยังไม่มีรายการ</td></tr>';
   $('#car-all').checked = car.length > 0 && !carTodo ? false : car.length > 0 && carTodo === car.length;
   $('#preview').innerHTML = PMW.renderCash(PMW.monthLabel(m), cash);
   PMW.fitText($('#preview'));
+  drawFollow(); fillNo(); drawSign();
+  $('#names').innerHTML = [...new Set(DB.cash.concat(DB.car).map(r => String(r.requester ?? r.name ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th')).map(n => `<option value="${e(n)}">`).join('');
+}
+// the withdrawal number on a car report, and where its money shows when that is another month
+function carNo(r, state) {
+  const e = PMW.esc, st = state[r.id] || {};
+  if (st.warn) return `<b>${e(PMW.padNo(r.advNo) || PMW.unq(r.advNo))}</b><div class="bad-note">${e(st.warn)}</div>`;
+  if (!st.cash) return '';
+  const m = PMW.monthKey(st.cash.date);
+  return `<b>${e(PMW.padNo(st.cash.no))}</b>` + (m !== PMW.monthKey(r.date) ? `<div class="sub">รวมในใบเบิก ${PMW.monthLabel(m)}</div>` : '');
 }
 
+// ---------- follow-up across every month: gaps, warnings, not cleared, search by number ----------
+const GAP_MAX = 20;
+function drawFollow() {
+  const e = PMW.esc, all = PMW.linkCash(DB), gaps = PMW.missingNos(DB.cash);
+  $('#gap-box').style.display = gaps.length ? '' : 'none';
+  const nos = []; let cutAt = '';
+  for (const [a, b] of gaps) for (let n = a; n <= b && !cutAt; n++) { if (nos.length < GAP_MAX) nos.push(n); else cutAt = n; }
+  const more = cutAt ? gaps.filter(g => g[1] >= cutAt).map(g => PMW.gapText([Math.max(g[0], cutAt), g[1]])).slice(0, 10).join(', ') : '';
+  $('#gaps').innerHTML = nos.map(PMW.padNo).map(n => `<span class="gap"><b>${n}</b> <button class="lnk fill" data-no="${n}">กรอกย้อนหลัง</button><button class="lnk red void" data-no="${n}">ยกเลิกเลข</button></span>`).join('') +
+    (more ? `<div class="sub">และยังมี ${more}</div>` : '');
+  const bad = DB.car.filter(r => (all.carState[r.id] || {}).warn).map(r => `<div class="alert">ใบรถ ${e(PMW.dateShort(r.date))} ${e(r.plate)} ผู้เบิก ${e(r.requester)}: ${e(all.carState[r.id].warn)} <button class="lnk edit" data-kind="car" data-id="${e(r.id)}">แก้ใบรถ</button></div>`)
+    .concat(all.rows.filter(r => r.no && r.warn.length).map(r => `<div class="alert">เลขที่ ${e(r.no)} ${e(r.item)}: ${e(r.warn.join(' / '))} <button class="lnk find" data-no="${e(r.no)}">ดู</button></div>`));
+  $('#warn-box').style.display = bad.length ? '' : 'none';
+  $('#warns').innerHTML = bad.join('');
+  const open = PMW.openAdvances(DB, PMW.todayISO());
+  $('#open-sum').textContent = open.length ? `${open.length} รายการ รวม ${PMW.money(open.reduce((a, r) => a + r.paid, 0))} บาท` : '';
+  $('#open-list').innerHTML = open.map(r => `<tr><td class="no-cell">${e(r.no)}</td><td>${e(PMW.dateShort(r.date))}</td><td>${r.days ? r.days + ' วัน' : 'วันนี้'}</td><td>${e(r.item)}</td><td>${e(r.name)}</td><td class="n">${PMW.money(r.paid)}</td>
+    <td><button class="edit clr" data-id="${e(r.id)}">เคลียร์โดยไม่มีใบรถ</button></td></tr>`).join('') || '<tr><td colspan="7">ไม่มีรายการค้าง</td></tr>';
+  drawFind(all);
+}
+function drawFind(all = PMW.linkCash(DB)) {
+  const e = PMW.esc, box = $('#q-out'), raw = $('#q').value.trim(), n = PMW.normNo(raw);
+  if (!raw) return box.innerHTML = '';
+  if (!n) return box.innerHTML = '<div class="found">ใส่เลขที่เป็นตัวเลข</div>';
+  if (!loaded) return box.innerHTML = '<div class="found">กดโหลดข้อมูลก่อน</div>';
+  const rows = all.rows.filter(r => r.no && PMW.normNo(r.no) === n), reps = DB.car.filter(r => PMW.normNo(r.advNo) === n);
+  const car = reps.map(r => `<p>ใบรถ ${e(PMW.dateShort(r.date))} ทะเบียน ${e(r.plate)} ไป ${e((r.rows || []).map(x => x.place).join(', '))} ผู้เบิก ${e(r.requester)} กรอกว่าเบิก ${PMW.money(PMW.advanceOf(r))} ใช้ ${PMW.money((r.rows || []).reduce((a, x) => a + PMW.paidOf(x), 0))}
+    <button class="edit" data-kind="car" data-id="${e(r.id)}">แก้ใบรถ</button></p>`).join('');
+  box.innerHTML = '<div class="found">' + (rows.map(r => `<p><b>เลขที่ ${e(r.no)}</b> ${e(PMW.dateShort(r.date))} ${e(r.item)} ${r.name ? 'ผู้ขอเบิก ' + e(r.name) : ''}</p>
+    ${r.voided ? '' : `<p>เบิก <b>${PMW.money(r.paid)}</b>${r.status === 'cleared' ? ` ใช้จริง <b>${PMW.money(PMW.paidOf(r))}</b> คงเหลือ <b>${PMW.money(r.left)}</b>` : ''}</p>`}
+    <p>${clBadge(r)}${r.voided ? ` <span class="sub">เมื่อ ${whenText(r.voidedAt)}</span>` : ''} ${rowButtons(r)}</p>`).join('') || `<p>ไม่พบรายการเบิกเลขที่ ${PMW.padNo(n)}</p>`) +
+    (car || (rows.length ? '<p class="sub">ยังไม่มีใบรถที่ใช้เลขนี้</p>' : '')) + '</div>';
+}
+$('#q').oninput = () => drawFind();
+function find(no) { $('#q').value = no; drawFind(); $('#q').scrollIntoView({block: 'center'}); }
+
+// ---------- number of the next withdrawal: filled in by itself, the office only checks it against the paper ----------
+let noTouched = false;
+function fillNo() {
+  if (loaded && !noTouched) $('#n-no').value = PMW.padNo(PMW.nextNo(DB.cash));
+  hintNo();
+}
+const skipped = n => { const next = PMW.nextNo(DB.cash); return +n > next ? PMW.gapText([next, +n - 1]) : ''; };
+function hintNo() {
+  const raw = $('#n-no').value.trim(), n = PMW.normNo(raw), say = [];
+  let bad = false;
+  if (!loaded) say.push('กดโหลดข้อมูลก่อน แล้วเว็บจะเติมเลขถัดไปให้');
+  else if (!n) { if (raw) { bad = true; say.push('เลขที่ต้องเป็นตัวเลข 1 ถึง 999999'); } }
+  else if (PMW.usedNos(DB.cash).includes(+n)) { bad = true; say.push(`เลขที่ ${PMW.padNo(n)} ถูกใช้แล้ว`); }
+  else {
+    if (skipped(n)) say.push(`ข้ามเลข: ${skipped(n)} ยังไม่ได้บันทึก`);
+    if (+n > (+DB.noIssued || 0)) say.push(+DB.noIssued ? `เลขนี้เกินใบเซ็นรับเงินที่ปริ้นไว้ (ปริ้นถึง ${PMW.padNo(DB.noIssued)})` : 'ยังไม่เคยปริ้นใบเซ็นรับเงิน');
+  }
+  $('#n-hint').textContent = say.join(' และ '); $('#n-hint').className = bad ? 'bad2' : '';
+}
+$('#n-no').oninput = () => { noTouched = true; hintNo(); };
+$('#n-no').onblur = () => { const n = PMW.padNo($('#n-no').value); if (n) $('#n-no').value = n; else if (!$('#n-no').value.trim()) { noTouched = false; fillNo(); } };
+
+async function cancelNo(no) {
+  const r = PMW.linkCash(DB).rows.find(x => x.no === no && !x.voided);
+  const t = r ? `ยกเลิกเลขที่ ${no} (${r.item} ${PMW.money(r.paid)} บาท)?` + (r.cars.length ? ` มีใบรถผูกอยู่ ${r.cars.length} ใบ ใบรถจะแยกออกมาเป็นแถวของตัวเองและขึ้นเตือน` : '') +
+      (when(r.printed) ? ' เลขนี้อยู่ในใบเบิกที่ปริ้นไปแล้ว ต้องปริ้นใบเบิกเดือนนั้นใหม่' : '')
+    : `ยกเลิกเลขที่ ${no} ที่ยังไม่มีรายการ (เช่น บรรทัดบนกระดาษเขียนเสีย)?`;
+  if (!confirm(t + ' ยกเลิกแล้วใช้เลขนี้อีกไม่ได้')) return;
+  try { await PMW.api({action: 'voidNo', no, key: keyBox.value.trim()}); await after(`ยกเลิกเลขที่ ${no} แล้ว`); }
+  catch (err) { msg('ยกเลิกไม่สำเร็จ: ' + err.message, 1); }
+}
+
+// ---------- clear a withdrawal that has no car report (money taken to buy things) ----------
+let CL = null;
+const clVal = k => cleanMoney($('#cl-' + k).value);
+function openClear(id) {
+  CL = PMW.linkCash(DB).rows.find(r => r.id === id && !r.fromCar); if (!CL) return msg('ไม่พบรายการนี้ ลองกดโหลดข้อมูลใหม่', 1);
+  const own = PMW.spentOf(CL), notes = [];
+  $('#cl-title').textContent = `เคลียร์เงินเลขที่ ${CL.no} โดยไม่มีใบรถ`;
+  $('#cl-info').textContent = `${PMW.dateShort(CL.date)} ${CL.item} ${CL.name} เบิกไป ${PMW.money(CL.paid)} บาท`;
+  if (CL.cars.length) notes.push('เลขนี้มีใบรถแล้ว เว็บใช้ยอดจากใบรถ ยอดที่กรอกตรงนี้จะไม่ถูกใช้ กดล้างการเคลียร์ได้');
+  if (when(CL.printed)) notes.push('รายการนี้ปริ้นในใบเบิกไปแล้ว พอบันทึกจะกลับเป็น "ยังไม่ปริ้น"');
+  $('#cl-warn').style.display = notes.length ? '' : 'none'; $('#cl-warn').textContent = notes.join(' ');
+  PMW.KEYS.forEach(k => $('#cl-' + k).value = own ? own[k] || '' : '');
+  $('#cl-undo').style.display = own ? '' : 'none'; $('#cl-msg').textContent = '';
+  clLeft(); $('#cl').showModal();
+}
+function clLeft() {
+  const v = PMW.KEYS.map(clVal);
+  $('#cl-left').textContent = v.some(Boolean) && v.every(moneyOk) ? PMW.money(CL.paid - v.reduce((a, x) => a + PMW.num(x), 0)) + ' บาท' : '-';
+}
+$('#cl-form').addEventListener('input', clLeft);
+$('#cl-form').onsubmit = e => e.preventDefault();
+$('#cl-cancel').onclick = () => $('#cl').close();
+async function saveClear(spent) {
+  $('#cl-save').disabled = $('#cl-undo').disabled = true; $('#cl-msg').textContent = 'กำลังบันทึก...';
+  try {
+    await PMW.api({action: 'clear', id: CL.id, spent, key: keyBox.value.trim()});
+    $('#cl').close(); await after(spent ? `เคลียร์เลขที่ ${CL.no} แล้ว` : `ล้างการเคลียร์เลขที่ ${CL.no} แล้ว`);
+  } catch (err) { $('#cl-msg').textContent = 'บันทึกไม่สำเร็จ: ' + err.message; }
+  $('#cl-save').disabled = $('#cl-undo').disabled = false;
+}
+$('#cl-save').onclick = () => {
+  const o = {}; PMW.KEYS.forEach(k => o[k] = clVal(k));
+  if (!PMW.KEYS.every(k => moneyOk(o[k])) || PMW.KEYS.every(k => !o[k])) return $('#cl-msg').textContent = 'ใส่ยอดใช้จริงเป็นตัวเลขอย่างน้อยหนึ่งช่อง (ไม่ได้ใช้เลยให้ใส่ 0)';
+  saveClear(o);
+};
+$('#cl-undo').onclick = () => saveClear(null);
+
+// ---------- signing sheets with numbers printed in advance ----------
+const sgCount = () => Math.min(20, Math.max(1, parseInt($('#sg-count').value, 10) || 1));
+const sgEnd = (from, n) => from + n * PMW.SIGN_ROWS - 1;
+function drawSign() {
+  const a = PMW.nextSign(DB);
+  $('#sg-range').textContent = loaded ? `จะได้เลขที่ ${PMW.padNo(a)}-${PMW.padNo(sgEnd(a, sgCount()))}` + (+DB.noIssued ? ` (ปริ้นไปแล้วถึง ${PMW.padNo(DB.noIssued)})` : '') : 'กดโหลดข้อมูลก่อน';
+}
+$('#sg-count').oninput = drawSign;
+function printSign(from, count) {
+  const to = sgEnd(from, count);
+  if (to > 999999) return msg('เลขที่เกิน 999999', 1);
+  printHTML(PMW.renderSign(from, count), {q: `เมื่อกี้ปริ้นใบเซ็นรับเงิน เลขที่ ${PMW.padNo(from)}-${PMW.padNo(to)} ออกมาแล้วใช่ไหม?`, marks: [], issued: to});
+}
+$('#sg-print').onclick = async () => {
+  if (!loaded) return msg('กดโหลดข้อมูลก่อน', 1);
+  const count = sgCount();
+  try { await refresh(''); } catch (err) { return msg('ดูเลขล่าสุดไม่สำเร็จ จึงยังไม่ปริ้น: ' + err.message, 1); }   // another computer may have printed since
+  printSign(PMW.nextSign(DB), count);
+};
+$('#sg-again').onclick = () => {
+  if (!loaded) return msg('กดโหลดข้อมูลก่อน', 1);
+  const from = +PMW.normNo($('#sg-from').value), last = PMW.nextSign(DB) - 1, to = sgEnd(from, sgCount());
+  if (!from || from > last) return msg(last ? `ใส่เลขเริ่มต้นที่เคยปริ้นแล้ว ไม่เกิน ${PMW.padNo(last)}` : 'ยังไม่เคยปริ้นใบเซ็นรับเงิน', 1);
+  if (!confirm(`ปริ้นเลขที่ ${PMW.padNo(from)}-${PMW.padNo(to)} ซ้ำ? อาจมีเลขซ้ำบนกระดาษสองแผ่น ให้ทิ้งหรือขีดฆ่าแผ่นเก่า`)) return;
+  printSign(from, sgCount());
+};
+
+// read everything again after a change that can touch more than one record
+async function refresh(done, month) {
+  DB = await PMW.api({action: 'list', key: keyBox.value.trim()});
+  loaded = true; fillMonths(month); draw(); msg(done);
+}
+// the change itself is already saved here, so a failed reload must not read as a failed save
+const after = (done, month) => refresh(done, month).catch(err => msg(done + ' แต่โหลดข้อมูลใหม่ไม่สำเร็จ ให้กดโหลดข้อมูล: ' + err.message, 1));
 async function load() {
   const key = keyBox.value.trim();
   if (!key && PMW_CONFIG.API_URL) return msg('ใส่รหัสออฟฟิศก่อน', 1);
   msg('กำลังโหลด...');
   try {
-    DB = await PMW.api({action: 'list', key});
+    await refresh('');
     localStorage.setItem('pmw_office_key', key);
-    fillMonths(); draw(); msg('');
   } catch (err) { msg('โหลดไม่สำเร็จ: ' + err.message, 1); }
 }
 
 // after the print dialog closes, ask whether it really printed (the browser cannot tell Print from Cancel)
-let pending = null;   // {q, marks: [{kind, field, ids}]}
+let pending = null;   // {q, marks: [{kind, field, ids}], issued: highest number on the signing sheets just printed}
 function printHTML(html, mark) {
   $('#preview').innerHTML = html;
   PMW.fitText($('#preview'));                       // shrink long text to fit (needs a visible copy)
@@ -209,7 +441,11 @@ $('#ask-no').onclick = () => { hideAsk(); draw(); };
 $('#ask-yes').onclick = async () => {
   const p = pending; if (!p) return hideAsk();
   $('#ask-yes').disabled = true; $('#ask-q').textContent = 'กำลังบันทึกว่าปริ้นแล้ว...';
-  try { await setMarks(p.marks, new Date().toISOString()); hideAsk(); draw(); msg('บันทึกแล้วว่าปริ้นแล้ว'); }
+  try {
+    await setMarks(p.marks, new Date().toISOString());
+    if (p.issued) DB.noIssued = (await PMW.api({action: 'issued', no: p.issued, key: keyBox.value.trim()})).noIssued;
+    hideAsk(); draw(); msg('บันทึกแล้วว่าปริ้นแล้ว');
+  }
   catch (err) { $('#ask-q').textContent = 'บันทึกไม่สำเร็จ: ' + err.message + ' ลองกดอีกครั้ง'; pending = p; }
   $('#ask-yes').disabled = false;
 };
@@ -217,11 +453,10 @@ $('#ask-yes').onclick = async () => {
 $('#load').onclick = load;
 $('#month').onchange = draw;
 $('#cash-print').onclick = () => {
-  const m = $('#month').value, rows = cashOf(m);
+  const m = $('#month').value, rows = onPaper(m);
   printHTML(PMW.renderCash(PMW.monthLabel(m), rows), rows.length && {
     q: `เมื่อกี้ปริ้นใบเบิกเงินสด ${PMW.monthLabel(m)} ออกมาแล้วใช่ไหม?`,
-    marks: [{kind: 'cash', field: 'printed', ids: rows.filter(r => !r.fromCar).map(r => r.id)},
-            {kind: 'car', field: 'cashPrinted', ids: rows.filter(r => r.fromCar).map(r => r.carId)}]});
+    marks: PMW.marksOf(rows)});
 };
 $('#cash-blank').onclick = () => printHTML(PMW.renderCash('', []));
 const per = () => $('#car-per').value;
@@ -245,9 +480,8 @@ async function markNow(marks, what) {
   catch (err) { msg('บันทึกไม่สำเร็จ: ' + err.message, 1); }
 }
 $('#cash-mark').onclick = () => {
-  const m = $('#month').value, rows = cashOf(m).filter(r => !when(r.printed));
-  markNow([{kind: 'cash', field: 'printed', ids: rows.filter(r => !r.fromCar).map(r => r.id)},
-           {kind: 'car', field: 'cashPrinted', ids: rows.filter(r => r.fromCar).map(r => r.carId)}], `ใบเบิกเงินสด ${PMW.monthLabel(m)} (${rows.length} รายการ)`);
+  const m = $('#month').value, rows = onPaper(m).filter(r => !when(r.printed));
+  markNow(PMW.marksOf(rows), `ใบเบิกเงินสด ${PMW.monthLabel(m)} (${rows.length} รายการ)`);
 };
 $('#car-mark').onclick = () => {
   const ids = [...document.querySelectorAll('.pick:checked')].map(c => c.value);
@@ -283,21 +517,32 @@ function edAddPlace(x = {}) {
   f.addEventListener('input', edPlaces);
   box.appendChild(f); edPlaces();
 }
+// the signed paper shows the amount paid out: say so when the edit changes that amount
+function edPaper() {
+  const box = $('#ed-paper'), r = ED.kind === 'cash' && DB.cash.find(x => x.id === ED.id);
+  const now = r && PMW.paidOf({oil: edv('oil'), toll: edv('toll'), food: edv('food'), other: edv('other')});
+  const off = r && PMW.normNo(r.no) && now !== PMW.paidOf(r);
+  box.style.display = off ? '' : 'none';
+  return box.textContent = off ? `กระดาษที่เซ็นไว้ยังเป็นยอดเดิม ${PMW.money(PMW.paidOf(r))} บาท แต่ยอดใหม่คือ ${PMW.money(now)} บาท ให้แก้และเซ็นกำกับบนกระดาษด้วย` : '';
+}
+$('#ed-body').addEventListener('input', edPaper);
 function openEdit(kind, id) {
   const r = DB[kind].find(x => x.id === id); if (!r) return msg('ไม่พบรายการนี้ ลองกดโหลดข้อมูลใหม่', 1);
   ED.kind = kind; ED.id = id; $('#ed-msg').textContent = '';
+  $('#ed-paper').style.display = 'none';
   const printed = kind === 'car' ? (when(r.printed) || when(r.cashPrinted)) : when(r.printed);
   $('#ed-warn').style.display = printed ? '' : 'none';
   $('#ed-warn').textContent = printed ? 'รายการนี้ปริ้นไปแล้ว พอแก้เสร็จจะกลับเป็น "ยังไม่ปริ้น" เพราะกระดาษที่ปริ้นไว้ยังเป็นตัวเลขเก่า ต้องปริ้นใหม่' +
     (kind === 'car' ? ' (ทั้งใบรถ และใบเบิกเงินสดของเดือนนั้น)' : '') : '';
   if (kind === 'cash') {
     $('#ed-title').textContent = 'แก้ใบเบิกเงินสด';
-    $('#ed-body').innerHTML = `<div class="grid2">${field('วันที่ (ว/ด/ป พ.ศ.)', 'date', PMW.thInput(r.date), 'inputmode="numeric" maxlength="10" autocomplete="off"')}${field('ผู้ขอเบิก', 'name', r.name)}</div>
-      ${field('รายการ', 'item', r.item)}
+    $('#ed-body').innerHTML = `<div class="grid2">${field('วันที่ (ว/ด/ป พ.ศ.)', 'date', PMW.thInput(r.date), 'inputmode="numeric" maxlength="10" autocomplete="off"')}${field('ผู้ขอเบิก', 'name', r.name, 'list="names" autocomplete="off"')}</div>
+      <div class="grid2">${field('เลขที่' + (PMW.normNo(r.no) ? '' : ' (รายการเก่า เว้นว่างได้)'), 'no', PMW.padNo(r.no), 'inputmode="numeric" maxlength="6" autocomplete="off"')}${field('รายการ', 'item', r.item)}</div>
       <div class="grid4">${field('ค่าน้ำมัน', 'oil', r.oil, MONEY)}${field('ค่าทางด่วน', 'toll', r.toll, MONEY)}${field('ค่ากิน', 'food', r.food, MONEY)}${field('อื่นๆ', 'other', r.other, MONEY)}</div>`;
   } else {
     $('#ed-title').textContent = 'แก้ใบรายงานการใช้รถ' + (r.name ? ` (กรอกโดย ${r.name})` : '');
     $('#ed-body').innerHTML = `<div class="grid2">${field('เลขทะเบียนรถ', 'plate', r.plate)}${field('วันที่ (ว/ด/ป พ.ศ.)', 'date', PMW.thInput(r.date), 'inputmode="numeric" maxlength="10" autocomplete="off"')}</div>
+      ${field('เลขที่ใบเบิก (ไม่มีให้เว้นว่าง)', 'advNo', PMW.padNo(r.advNo) || PMW.unq(r.advNo), 'inputmode="numeric" maxlength="20" autocomplete="off"')}
       <div id="ed-places"></div><button type="button" class="ghost" id="ed-add">+ เพิ่มสถานที่ (สูงสุด 4)</button>
       <div class="grid3">${field('จำนวนพนักงานที่ไป (คน)', 'staff', r.staff, 'inputmode="numeric"')}${field('เวลาออกเดินทาง', 'timeOut', String(r.timeOut || '').replace(/^'/, ''), 'type="time"')}${field('เวลาเดินทางกลับ', 'timeBack', String(r.timeBack || '').replace(/^'/, ''), 'type="time"')}</div>
       <div class="grid2">${field('ผู้ขับขี่', 'driver', r.driver)}${field('ผู้เบิก', 'requester', r.requester)}</div>`;
@@ -313,12 +558,16 @@ $('#ed-save').onclick = async () => {
   const iso = PMW.parseTh(edv('date'));
   if (!iso) return say('วันที่ไม่ถูกต้อง ใส่แบบ วว/ดด/ปปปป เช่น 10/12/2569');
   const old = DB[ED.kind].find(x => x.id === ED.id); if (!old) return say('ไม่พบรายการนี้แล้ว');
-  let rec;
+  let rec, confirmLinked = false;
   if (ED.kind === 'cash') {
-    rec = {date: iso, item: edv('item'), oil: cleanMoney(edv('oil')), toll: cleanMoney(edv('toll')), food: cleanMoney(edv('food')), other: cleanMoney(edv('other')), name: edv('name')};
+    rec = {date: iso, item: edv('item'), oil: cleanMoney(edv('oil')), toll: cleanMoney(edv('toll')), food: cleanMoney(edv('food')), other: cleanMoney(edv('other')), name: edv('name'), no: edv('no')};
     const a = [rec.oil, rec.toll, rec.food, rec.other];
     if (!rec.item) return say('ใส่รายการ');
     if (!a.every(moneyOk) || a.every(x => !x)) return say('จำนวนเงินต้องเป็นตัวเลข และต้องมีอย่างน้อยหนึ่งช่อง');
+    const was = PMW.padNo(old.no), no = PMW.padNo(rec.no);
+    if (rec.no ? !no : was) return say('เลขที่ต้องเป็นตัวเลข 1 ถึง 999999');
+    if (no !== was && DB.cash.some(x => x !== old && PMW.padNo(x.no) === no)) return say(`เลขที่ ${no} ถูกใช้แล้ว`);
+    const paper = edPaper(); if (paper && !confirm(paper + ' บันทึกต่อไหม?')) return;
   } else {
     const rows = [];
     for (const f of $('#ed-places').querySelectorAll('.item')) {
@@ -330,28 +579,38 @@ $('#ed-save').onclick = async () => {
       rows.push(x);
     }
     rec = {date: iso, plate: edv('plate'), rows, staff: edv('staff'), timeOut: edv('timeOut'), timeBack: edv('timeBack'),
-      driver: edv('driver'), requester: edv('requester'), name: old.name};
+      driver: edv('driver'), requester: edv('requester'), name: old.name, advNo: edv('advNo')};
     if (!rec.plate) return say('กรอกเลขทะเบียน');
+    if (rec.advNo && !PMW.normNo(rec.advNo)) return say('เลขที่ใบเบิกต้องเป็นตัวเลข 1 ถึง 999999');
     if (!rows.length) return say('ต้องมีสถานที่อย่างน้อยหนึ่งแห่ง');
   }
   $('#ed-save').disabled = true; say('กำลังบันทึก...');
   try {
-    await PMW.api({action: 'update', kind: ED.kind, id: ED.id, record: rec, key: keyBox.value.trim()});
-    Object.assign(old, rec, {printed: '', cashPrinted: ''});
+    const send = () => PMW.api({action: 'update', kind: ED.kind, id: ED.id, record: rec, confirmLinked, key: keyBox.value.trim()});
+    try { await send(); }
+    catch (err) {
+      if (err.code !== 'linked') throw err;
+      if (!confirm(err.message + ' เปลี่ยนเลขต่อไหม?')) { say(''); $('#ed-save').disabled = false; return; }
+      confirmLinked = true; await send();
+    }
     $('#ed').close();
-    $('#month').value = PMW.monthKey(rec.date); fillMonths(); draw();
-    msg('แก้ไขแล้ว' + (ED.kind === 'car' ? ' (ใบเบิกเงินสดของเดือนนั้นคำนวณใหม่ให้อัตโนมัติ)' : ''));
+    await after('แก้ไขแล้ว' + (ED.kind === 'car' ? ' (ใบเบิกเงินสดของเดือนนั้นคำนวณใหม่ให้อัตโนมัติ)' : ''), PMW.monthKey(rec.date));
   } catch (err) { say('บันทึกไม่สำเร็จ: ' + err.message); }
   $('#ed-save').disabled = false;
 };
 
 document.addEventListener('click', async ev => {
+  const v = ev.target.closest('.void[data-no]'); if (v) return cancelNo(v.dataset.no);
+  const cl = ev.target.closest('.clr'); if (cl) return openClear(cl.dataset.id);
+  const fd = ev.target.closest('.find'); if (fd) return find(fd.dataset.no);
+  const fl = ev.target.closest('.fill');
+  if (fl) { noTouched = true; $('#n-no').value = fl.dataset.no; hintNo(); $('#n-no').scrollIntoView({block: 'center'}); return $('#n-item').focus(); }
   const ed = ev.target.closest('.edit');
   if (ed) return openEdit(ed.dataset.kind, ed.dataset.id);
   const u = ev.target.closest('.unmark');
   if (u) {
     if (!confirm('เปลี่ยนรายการนี้กลับเป็น "ยังไม่ปริ้น"?')) return;
-    try { await setMarks([{kind: u.dataset.kind, field: u.dataset.field, ids: [u.dataset.id]}], ''); draw(); }
+    try { await setMarks(JSON.parse(u.dataset.marks), ''); draw(); }
     catch (err) { msg('เปลี่ยนไม่สำเร็จ: ' + err.message, 1); }
     return;
   }
@@ -359,7 +618,7 @@ document.addEventListener('click', async ev => {
   if (!confirm('ลบรายการนี้ถาวร?')) return;
   try {
     await PMW.api({action: 'delete', kind: b.dataset.kind, id: b.dataset.id, key: keyBox.value.trim()});
-    DB[b.dataset.kind] = DB[b.dataset.kind].filter(r => r.id !== b.dataset.id); draw();
+    await after('ลบแล้ว');
   } catch (err) { msg('ลบไม่สำเร็จ: ' + err.message, 1); }
 });
 
@@ -371,21 +630,28 @@ $('#n-save').onclick = async () => {
   const nm = $('#n-msg'), say = (t, bad) => { nm.textContent = t; nm.style.color = bad ? '#8a1f1f' : '#17603a'; };
   const iso = PMW.parseTh(g('n-date'));
   if (!iso) return say('วันที่ไม่ถูกต้อง ใส่แบบ วว/ดด/ปปปป เช่น 10/12/2569', 1);
-  const r = {date: iso, item: g('n-item'), oil: money(g('n-oil')), toll: money(g('n-toll')), food: money(g('n-food')), other: money(g('n-other')), name: g('n-name')};
+  const r = {date: iso, item: g('n-item'), oil: money(g('n-oil')), toll: money(g('n-toll')), food: money(g('n-food')), other: money(g('n-other')), name: g('n-name'), no: PMW.padNo(g('n-no'))};
   const amounts = [r.oil, r.toll, r.food, r.other];
   if (!r.date || !r.item) return say('ใส่วันที่และรายการ', 1);
   if (!amounts.every(a => a === '' || /^\d+(\.\d{1,2})?$/.test(a)) || amounts.every(a => !a)) return say('ใส่จำนวนเงินเป็นตัวเลขอย่างน้อยหนึ่งช่อง', 1);
   if (!keyBox.value.trim() && PMW_CONFIG.API_URL) return say('ใส่รหัสออฟฟิศด้านบนก่อน', 1);
+  if (!loaded) return say('กดโหลดข้อมูลด้านบนก่อน เพื่อให้รู้เลขล่าสุด', 1);
+  if (!r.no) return say('ใส่เลขที่ให้ตรงกับบรรทัดที่เซ็นบนกระดาษ (ตัวเลข 1 ถึง 999999)', 1);
+  if (PMW.usedNos(DB.cash).includes(+r.no)) return say(`เลขที่ ${r.no} ถูกใช้แล้ว`, 1);
+  if (skipped(r.no) && !confirm(`ข้ามเลข: ${skipped(r.no)} ยังไม่ได้บันทึก จะบันทึกเป็นเลขที่ ${r.no} ใช่ไหม?`)) return;
   $('#n-save').disabled = true; say('กำลังบันทึก...');
   try {
     const res = await PMW.api({action: 'submit', kind: 'cash', key: keyBox.value.trim(), record: r});
     localStorage.setItem('pmw_cash_name', r.name);
     DB.cash.push({...r, id: res.id, created: new Date().toISOString()});
     ['n-item', 'n-oil', 'n-toll', 'n-food', 'n-other'].forEach(id => $('#' + id).value = '');
-    $('#month').value = PMW.monthKey(r.date); fillMonths(); draw();
-    say('บันทึกแล้ว');
+    noTouched = false; fillMonths(PMW.monthKey(r.date)); draw();
+    say(`บันทึกเลขที่ ${r.no} แล้ว`);
     $('#n-item').focus();
-  } catch (err) { say('บันทึกไม่สำเร็จ: ' + err.message, 1); }
+  } catch (err) {
+    say('บันทึกไม่สำเร็จ: ' + err.message, 1);
+    if (err.code === 'dup') { noTouched = true; refresh('').catch(() => {}); }        // saved from another computer: show what is there now
+  }
   $('#n-save').disabled = false;
 };
 
